@@ -9,6 +9,8 @@ import '../../core/widgets/async_state.dart';
 import '../../core/widgets/status_badge.dart';
 import '../model/api_client.dart';
 import '../model/empresa_branding.dart';
+import '../model/certificado_digital_repository.dart';
+import 'certificado_digital_section.dart';
 
 typedef PickedImage = ({Uint8List bytes, String name});
 
@@ -27,10 +29,12 @@ class ConfiguracoesPage extends StatefulWidget {
     super.key,
     this.brandingRepository,
     this.perfilRepository,
+    this.certificadoRepository,
     this.pickImage = _pickImage,
   });
   final BrandingRepository? brandingRepository;
   final PerfilRepository? perfilRepository;
+  final CertificadoDigitalRepository? certificadoRepository;
 
   /// Seletor de imagem; substituível nos testes.
   final Future<PickedImage?> Function() pickImage;
@@ -44,6 +48,9 @@ class _ConfiguracoesPageState extends State<ConfiguracoesPage> {
       widget.brandingRepository ?? BrandingRepository();
   late final PerfilRepository _perfil =
       widget.perfilRepository ?? PerfilRepository();
+  late final CertificadoDigitalRepository _certificado =
+      widget.certificadoRepository ??
+      CertificadoDigitalRepository(client: _perfil.client);
 
   final _empresaForm = GlobalKey<FormState>();
   final _perfilForm = GlobalKey<FormState>();
@@ -268,6 +275,8 @@ class _ConfiguracoesPageState extends State<ConfiguracoesPage> {
               )
             else
               _empresa(context),
+            const SizedBox(height: AppSpacing.section),
+            CertificadoDigitalSection(repository: _certificado),
             const SizedBox(height: AppSpacing.section),
             _perfilSection(context),
             const SizedBox(height: AppSpacing.section),
