@@ -9,6 +9,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/app_content.dart';
 import '../../core/widgets/status_badge.dart';
 import '../model/api_client.dart';
+import '../model/categoria_produto.dart';
 import '../model/decimal_value.dart';
 import '../model/produto.dart';
 import '../model/produto_repository.dart';
@@ -61,7 +62,12 @@ class _CadastraProdutoState extends State<CadastraProduto> {
   List<ProdutoCondominioDisponibilidade> _condominios = const [];
   final Map<String, bool> _associacoes = {};
   final Map<String, bool> _associacoesOriginais = {};
-  String _categoria = 'OUTROS';
+
+  /// Id da categoria escolhida; nulo até escolher.
+  String? _categoriaId;
+  String _categoriaNome = '';
+  List<CategoriaProduto> _categorias = const [];
+  late final CategoriaProdutoRepository _categoriaRepository;
   String _unidade = 'UN';
   bool _ativo = true;
   bool _saving = false;
@@ -86,35 +92,6 @@ class _CadastraProdutoState extends State<CadastraProduto> {
       _condominios.isNotEmpty &&
       !_associacoes.values.any((associado) => associado);
 
-  static const _categorias = [
-    'BEBIDA',
-    'ALIMENTOS',
-    'LIMPEZA',
-    'HIGIENE',
-    'PADARIA',
-    'LATICINIOS',
-    'CONGELADOS',
-    'DOCES',
-    'SALGADINHOS',
-    'FRUTAS',
-    'VERDURAS',
-    'LEGUMES',
-    'CARNES',
-    'FRIOS',
-    'PETISCOS',
-    'TEMPEROS',
-    'GRAOS',
-    'MASSAS',
-    'ENLATADOS',
-    'MATINAIS',
-    'UTILIDADES',
-    'PET',
-    'INFANTIL',
-    'ELETRONICOS',
-    'PAPELARIA',
-    'DESCARTAVEIS',
-    'OUTROS',
-  ];
   static const _unidades = [
     'UN',
     'KG',
@@ -137,6 +114,10 @@ class _CadastraProdutoState extends State<CadastraProduto> {
     super.initState();
     _repository = widget.repository ?? ProdutoRepository();
     _promocaoRepository = widget.promocaoRepository ?? PromocaoRepository();
+    _categoriaRepository = CategoriaProdutoRepository(
+      client: _repository.client,
+    );
+    _loadCategorias();
     final product = widget.produto;
     if (product == null) {
       _barcodes.add(_BarcodeEditor(principal: true));
@@ -159,7 +140,8 @@ class _CadastraProdutoState extends State<CadastraProduto> {
           product.estoqueMinimoCondominio?.friendly.replaceAll('.', ',') ?? '';
       _todosCondominios = product.disponivelTodosCondominios;
       _todosCondominiosOriginal = product.disponivelTodosCondominios;
-      _categoria = product.categoria;
+      _categoriaId = product.categoriaId;
+      _categoriaNome = product.categoria;
       _unidade = product.unidadeMedida;
       _ativo = product.ativo;
       for (final barcode in product.codigosBarras) {
@@ -186,6 +168,34 @@ class _CadastraProdutoState extends State<CadastraProduto> {
     _loadCondominios();
     _loadPromocoes();
   }
+
+  Future<void> _loadCategorias() async {
+    try {
+      final dados = await _categoriaRepository.listar();
+      if (!mounted) return;
+      setState(() {
+        _categorias = dados.categorias;
+        // Produto novo começa em Mercearia, como antes começava em "Outros".
+        if (widget.produto == null && _categoriaId == null) {
+          final padrao = dados.ativas
+              .where((c) => c.nome.toLowerCase() == 'mercearia')
+              .firstOrNull;
+          _categoriaId = padrao?.id;
+          _categoriaNome = padrao?.nome ?? '';
+        }
+      });
+    } catch (_) {
+      // Sem a lista, o campo mostra só a categoria atual do produto.
+    }
+  }
+
+  /// Ativas + a atual, mesmo desativada, para o produto não perder a sua.
+  List<CategoriaProduto> get _opcoesCategoria => [
+    for (final c in _categorias)
+      if (c.ativo || c.id == _categoriaId) c,
+    if (_categoriaId != null && !_categorias.any((c) => c.id == _categoriaId))
+      CategoriaProduto(id: _categoriaId!, nome: _categoriaNome),
+  ];
 
   Future<void> _loadPromocoes() async {
     final produtoId = _savedId ?? widget.produto?.id;
@@ -382,7 +392,8 @@ class _CadastraProdutoState extends State<CadastraProduto> {
       descricao: _textOrNull(_descricao),
       preco: _fromUnits(DecimalInputFormatter.parse(_preco.text), 2),
       unidadeMedida: _unidade,
-      categoria: _categoria,
+      categoria: _categoriaNome,
+      categoriaId: _categoriaId,
       peso: _maskedOrNull(_peso, 3),
       pesoTolerancia: _maskedOrNull(_tolerancia, 3),
       estoqueMinimoCentral: _minimoOrNull(_minimoCentral),
@@ -800,19 +811,32 @@ class _CadastraProdutoState extends State<CadastraProduto> {
                 validator: _maskedPositive,
               ),
               DropdownButtonFormField<String>(
-                initialValue: _categoria,
+                key: ValueKey('categoria-${_opcoesCategoria.length}'),
+                initialValue: _categoriaId,
                 isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Categoria'),
-                items: _categorias
-                    .map(
-                      (value) => DropdownMenuItem(
-                        value: value,
-                        child: Text(ProdutoLabels.categoria(value)),
+                items: [
+                  for (final c in _opcoesCategoria)
+                    DropdownMenuItem(
+                      value: c.id,
+                      child: Text(
+                        c.ativo ? c.nome : '${c.nome} (desativada)',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    )
-                    .toList(),
-                onChanged: (value) =>
-                    setState(() => _categoria = value ?? 'OUTROS'),
+                    ),
+                ],
+                validator: (value) =>
+                    value == null ? 'Escolha a categoria' : null,
+                onChanged: (value) => setState(() {
+                  _categoriaId = value;
+                  _categoriaNome =
+                      _opcoesCategoria
+                          .where((c) => c.id == value)
+                          .firstOrNull
+                          ?.nome ??
+                      '';
+                }),
               ),
               DropdownButtonFormField<String>(
                 initialValue: _unidade,

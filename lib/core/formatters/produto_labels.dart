@@ -15,7 +15,14 @@ abstract final class ProdutoLabels {
     'DUZIA': 'Dúzia',
   };
 
-  static String categoria(String code) => _categorias[code] ?? _title(code);
+  /// Categorias agora são da Empresa e chegam com o nome pronto ("Bebidas");
+  /// só códigos antigos em maiúsculas (ex.: `SALGADINHOS`) passam pelo título.
+  static String categoria(String code) {
+    if (code != code.toUpperCase() || !RegExp(r'^[A-Z_]+$').hasMatch(code)) {
+      return code;
+    }
+    return _categorias[code] ?? _title(code);
+  }
 
   static String unidade(String code) => _unidades[code] ?? _title(code);
 

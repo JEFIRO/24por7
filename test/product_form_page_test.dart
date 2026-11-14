@@ -10,7 +10,10 @@ import 'package:app_24por7/src/page/cadastra_produto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support_categorias.dart';
+
 void main() {
+  setUpAll(usarCategoriasDeTeste);
   testWidgets('cadastro mobile organiza todas as seções sem overflow', (
     tester,
   ) async {
@@ -184,7 +187,8 @@ void main() {
       nome: 'Produto editável',
       preco: DecimalValue.parse('12.50'),
       unidadeMedida: 'UN',
-      categoria: 'OUTROS',
+      categoria: 'Mercearia',
+      categoriaId: 'cat-mercearia',
       fiscal: const ProdutoFiscal(ncm: '22021000', unidadeTributavel: 'UN'),
     );
     await tester.pumpWidget(
@@ -246,7 +250,8 @@ void main() {
         nome: 'Produto importado',
         preco: DecimalValue.parse('12.50'),
         unidadeMedida: 'UN',
-        categoria: 'OUTROS',
+        categoria: 'Mercearia',
+        categoriaId: 'cat-mercearia',
       );
       await tester.pumpWidget(
         _app(
@@ -376,7 +381,8 @@ Produto _savedProduct() => Produto(
   nome: 'Produto',
   preco: DecimalValue.parse('10.99'),
   unidadeMedida: 'UN',
-  categoria: 'OUTROS',
+  categoria: 'Mercearia',
+  categoriaId: 'cat-mercearia',
 );
 
 Widget _app(Widget child) =>

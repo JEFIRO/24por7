@@ -64,6 +64,13 @@ const appDestinations = <AppDestination>[
     'Catálogo',
   ),
   AppDestination(
+    AppRoutes.categorias,
+    'Categorias',
+    Icons.category_outlined,
+    Icons.category,
+    'Catálogo',
+  ),
+  AppDestination(
     AppRoutes.promocoes,
     'Promoções',
     Icons.local_offer_outlined,

@@ -91,7 +91,10 @@ class Produto {
   final String nome;
   final DecimalValue preco;
   final String unidadeMedida;
+
+  /// Nome da categoria da Empresa (ex.: "Bebidas").
   final String categoria;
+  final String? categoriaId;
   final String? descricao;
   final String? foto;
   final DecimalValue? peso;
@@ -117,6 +120,7 @@ class Produto {
     required this.preco,
     required this.unidadeMedida,
     required this.categoria,
+    this.categoriaId,
     this.descricao,
     this.foto,
     this.peso,
@@ -161,7 +165,8 @@ class Produto {
       nome: json['nome']?.toString() ?? '',
       preco: DecimalValue.fromJson(json['preco']),
       unidadeMedida: json['unidadeMedida']?.toString() ?? 'UN',
-      categoria: json['categoria']?.toString() ?? 'OUTROS',
+      categoria: json['categoria']?.toString() ?? '',
+      categoriaId: json['categoriaId']?.toString(),
       descricao: json['descricao']?.toString(),
       foto: json['foto']?.toString(),
       peso: json['peso'] == null ? null : DecimalValue.fromJson(json['peso']),
@@ -197,7 +202,8 @@ class Produto {
     'nome': nome,
     'preco': preco.persistence,
     'unidadeMedida': unidadeMedida,
-    'categoria': categoria,
+    // O backend aceita o id ou o nome da categoria.
+    'categoria': categoriaId ?? categoria,
     'descricao': descricao,
     'peso': peso?.fixedScale(3),
     'pesoTolerancia': pesoTolerancia?.fixedScale(3),

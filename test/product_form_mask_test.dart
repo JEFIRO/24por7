@@ -9,6 +9,8 @@ import 'package:app_24por7/src/page/cadastra_produto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support_categorias.dart';
+
 class _FakeProdutoRepository extends ProdutoRepository {
   Produto? saved;
   final todos = <bool>[];
@@ -107,6 +109,7 @@ String _text(WidgetTester tester, String key) =>
     tester.widget<TextFormField>(find.byKey(Key(key))).controller!.text;
 
 void main() {
+  setUpAll(usarCategoriasDeTeste);
   testWidgets('preço e peso entram pela direita e vão como decimal exato', (
     tester,
   ) async {
@@ -238,7 +241,8 @@ void main() {
           preco: DecimalValue.parse('1234.500000'),
           peso: DecimalValue.parse('0.35'),
           unidadeMedida: 'UN',
-          categoria: 'OUTROS',
+          categoria: 'Mercearia',
+          categoriaId: 'cat-mercearia',
         ),
       ),
     );
@@ -295,14 +299,15 @@ void main() {
           nome: 'Produto',
           preco: DecimalValue.parse('10.99'),
           unidadeMedida: 'DUZIA',
-          categoria: 'LATICINIOS',
+          categoria: 'Gelados',
+          categoriaId: 'cat-gelados',
         ),
       ),
     );
 
     expect(find.byKey(const Key('product-stock-link')), findsOneWidget);
     expect(find.byKey(const Key('product-promotions-section')), findsOneWidget);
-    expect(find.text('Laticínios'), findsOneWidget);
+    expect(find.text('Gelados'), findsOneWidget);
     expect(find.text('Dúzia'), findsOneWidget);
     // Na edição o produto já está no Residencial Central.
     expect(

@@ -79,7 +79,11 @@ class NotaFiscalItem {
     this.produtoNome,
     this.nomeProduto,
     this.precoVenda,
+    this.precoAtual,
+    this.precoAutomatico = false,
     this.categoria,
+    this.categoriaId,
+    this.margemPercentual,
     this.mensagem,
   });
 
@@ -101,7 +105,15 @@ class NotaFiscalItem {
   final String? produtoNome;
   final String? nomeProduto;
   final num? precoVenda;
+
+  /// Preço do produto do catálogo quando a nota chegou (itens vinculados).
+  final num? precoAtual;
+
+  /// O preço veio da margem da categoria, não foi digitado.
+  final bool precoAutomatico;
   final String? categoria;
+  final String? categoriaId;
+  final num? margemPercentual;
   final String? mensagem;
 
   bool get criar => acao == 'CRIAR';
@@ -125,7 +137,13 @@ class NotaFiscalItem {
     produtoNome: json['produtoNome']?.toString(),
     nomeProduto: json['nomeProduto']?.toString(),
     precoVenda: json['precoVenda'] == null ? null : _num(json['precoVenda']),
+    precoAtual: json['precoAtual'] == null ? null : _num(json['precoAtual']),
+    precoAutomatico: json['precoAutomatico'] == true,
     categoria: json['categoria']?.toString(),
+    categoriaId: json['categoriaId']?.toString(),
+    margemPercentual: json['margemPercentual'] == null
+        ? null
+        : _num(json['margemPercentual']),
     mensagem: json['mensagem']?.toString(),
   );
 }

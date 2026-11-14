@@ -43,6 +43,7 @@ class NotaFiscalEntradaRepository {
     num? precoVenda,
     String? categoria,
     num? fatorConversao,
+    bool usarMargem = false,
   }) async => _nota(
     await client.put('$_base/$notaId/itens/$itemId', {
       'acao': ?acao,
@@ -51,6 +52,7 @@ class NotaFiscalEntradaRepository {
       'precoVenda': ?precoVenda,
       'categoria': ?categoria,
       'fatorConversao': ?fatorConversao,
+      if (usarMargem) 'usarMargem': true,
     }),
   );
 

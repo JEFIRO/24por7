@@ -8,6 +8,8 @@ import 'package:app_24por7/src/page/nota_fiscal_entrada_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support_categorias.dart';
+
 const _chave = '29261111222333000181550010000012341123456783';
 
 Map<String, dynamic> _item(
@@ -32,7 +34,8 @@ Map<String, dynamic> _item(
   'status': status,
   'nomeProduto': 'PRODUTO $n',
   'precoVenda': preco,
-  'categoria': 'BEBIDA',
+  'categoria': 'Bebidas',
+  'categoriaId': 'cat-bebidas',
   'mensagem': status == 'PENDENTE' ? 'Informe o preço de venda' : null,
 };
 
@@ -95,8 +98,15 @@ class _FakeRepository extends NotaFiscalEntradaRepository {
     num? precoVenda,
     String? categoria,
     num? fatorConversao,
+    bool usarMargem = false,
   }) async {
-    ajustes.add({'preco': precoVenda, 'fator': fatorConversao, 'acao': acao});
+    ajustes.add({
+      'preco': precoVenda,
+      'fator': fatorConversao,
+      'acao': acao,
+      'categoria': categoria,
+      'usarMargem': usarMargem,
+    });
     return _nota(
       itens: [
         _item(
@@ -123,6 +133,7 @@ class _FakeRepository extends NotaFiscalEntradaRepository {
 }
 
 void main() {
+  setUpAll(usarCategoriasDeTeste);
   testWidgets('consulta a chave, ajusta o item e confirma a entrada', (
     tester,
   ) async {
@@ -181,5 +192,46 @@ void main() {
       find.textContaining('Entrada lançada no estoque central'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('sem digitar preço, o item usa a margem da categoria', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repository = _FakeRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: NotaFiscalEntradaPage(
+          repository: repository,
+          produtos: () async => const [],
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), _chave);
+    await tester.tap(find.text('Consultar chave'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Abrir'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('nfe-item-1')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Unidades por CX'),
+      '12',
+    );
+    await tester.pumpAndSettle();
+    // Caixa de 36,00 com 12 latas: 3,00 por unidade + 30% de Bebidas.
+    expect(find.textContaining('margem 30%'), findsOneWidget);
+    expect(find.text('3,90'), findsOneWidget);
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+
+    final ajuste = repository.ajustes.single;
+    expect(ajuste['usarMargem'], isTrue);
+    expect(ajuste['preco'], isNull);
+    expect(ajuste['categoria'], 'cat-bebidas');
   });
 }

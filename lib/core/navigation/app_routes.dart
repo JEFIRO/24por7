@@ -25,6 +25,7 @@ abstract final class AppRoutes {
   static const monitoring = '/monitoramento';
   static const produtos = '/produtos';
   static const promocoes = '/promocoes';
+  static const categorias = '/categorias';
   static const estoque = '/estoque';
   static const mercadoPago = '/mercado-pago';
   static const appCliente = '/app-cliente';
@@ -42,6 +43,7 @@ abstract final class AppRoutes {
     monitoring,
     produtos,
     promocoes,
+    categorias,
     estoque,
     mercadoPago,
     appCliente,

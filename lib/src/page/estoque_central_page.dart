@@ -7,6 +7,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/app_content.dart';
 import '../../core/widgets/async_state.dart';
 import '../../core/widgets/status_badge.dart';
+import '../model/categoria_produto.dart';
 import '../model/produto.dart';
 import '../model/decimal_value.dart';
 import '../model/estoque.dart';
@@ -29,7 +30,10 @@ class _EstoqueCentralPageState extends State<EstoqueCentralPage> {
   final search = TextEditingController();
   final _scroll = ScrollController();
   List<EstoqueCentral> items = const [];
+
+  /// Id da categoria do filtro; nulo é "Todas".
   String? categoria;
+  List<CategoriaProduto> _categorias = const [];
   bool? ativo;
   bool loading = true;
   bool loadingMore = false;
@@ -49,6 +53,18 @@ class _EstoqueCentralPageState extends State<EstoqueCentralPage> {
     repository = widget.repository ?? EstoqueRepository();
     _scroll.addListener(_onScroll);
     load();
+    _loadCategorias();
+  }
+
+  Future<void> _loadCategorias() async {
+    try {
+      final dados = await CategoriaProdutoRepository(
+        client: repository.client,
+      ).listar();
+      if (mounted) setState(() => _categorias = dados.categorias);
+    } catch (_) {
+      // Sem a lista, o filtro fica só com "Todas".
+    }
   }
 
   @override
@@ -147,6 +163,7 @@ class _EstoqueCentralPageState extends State<EstoqueCentralPage> {
                     SizedBox(
                       width: mobile ? double.infinity : 220,
                       child: DropdownButtonFormField<String?>(
+                        key: ValueKey('filtro-categoria-${_categorias.length}'),
                         initialValue: categoria,
                         isExpanded: true,
                         decoration: const InputDecoration(
@@ -157,12 +174,15 @@ class _EstoqueCentralPageState extends State<EstoqueCentralPage> {
                             value: null,
                             child: Text('Todas'),
                           ),
-                          ..._categorias.map(
-                            (value) => DropdownMenuItem(
-                              value: value,
-                              child: Text(ProdutoLabels.categoria(value)),
+                          for (final c in _categorias)
+                            DropdownMenuItem(
+                              value: c.id,
+                              child: Text(
+                                c.nome,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                          ),
                         ],
                         onChanged: (value) {
                           categoria = value;
@@ -680,33 +700,3 @@ String? _novoSaldo(EstoqueCentral? item, String operacao, String raw) {
   final texto = DecimalValue.fromScaled(novo).friendly;
   return 'Saldo passa de ${item.quantidade.friendly} para $texto ${item.unidadeMedida}';
 }
-
-const _categorias = <String>[
-  'BEBIDA',
-  'ALIMENTOS',
-  'LIMPEZA',
-  'HIGIENE',
-  'PADARIA',
-  'LATICINIOS',
-  'CONGELADOS',
-  'DOCES',
-  'SALGADINHOS',
-  'FRUTAS',
-  'VERDURAS',
-  'LEGUMES',
-  'CARNES',
-  'FRIOS',
-  'PETISCOS',
-  'TEMPEROS',
-  'GRAOS',
-  'MASSAS',
-  'ENLATADOS',
-  'MATINAIS',
-  'UTILIDADES',
-  'PET',
-  'INFANTIL',
-  'ELETRONICOS',
-  'PAPELARIA',
-  'DESCARTAVEIS',
-  'OUTROS',
-];

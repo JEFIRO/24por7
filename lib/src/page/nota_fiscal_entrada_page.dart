@@ -6,6 +6,7 @@ import '../../core/formatters/app_formatters.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/app_content.dart';
 import '../../core/widgets/status_badge.dart';
+import '../model/categoria_produto.dart';
 import '../model/nota_fiscal_entrada.dart';
 import '../model/nota_fiscal_entrada_repository.dart';
 import '../model/produto.dart';
@@ -29,6 +30,7 @@ class _NotaFiscalEntradaPageState extends State<NotaFiscalEntradaPage> {
   ChaveAcessoNfe? _consulta;
   NotaFiscalEntrada? _nota;
   List<Produto>? _catalogo;
+  List<CategoriaProduto>? _categorias;
   bool _loading = false;
   String? _error;
 
@@ -146,12 +148,23 @@ class _NotaFiscalEntradaPageState extends State<NotaFiscalEntradaPage> {
         _catalogo = const [];
       }
     }
+    try {
+      _categorias ??= (await CategoriaProdutoRepository(
+        client: _repository.client,
+      ).listar()).ativas;
+    } catch (_) {
+      _categorias = const [];
+    }
     if (!mounted) return;
     final ajuste = await showModalBottomSheet<_Ajuste>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => _ItemEditor(item: item, catalogo: _catalogo!),
+      builder: (_) => _ItemEditor(
+        item: item,
+        catalogo: _catalogo!,
+        categorias: _categorias!,
+      ),
     );
     if (ajuste == null) return;
     await _run(
@@ -165,6 +178,7 @@ class _NotaFiscalEntradaPageState extends State<NotaFiscalEntradaPage> {
           precoVenda: ajuste.precoVenda,
           categoria: ajuste.categoria,
           fatorConversao: ajuste.fatorConversao,
+          usarMargem: ajuste.usarMargem,
         ),
       ),
     );
@@ -378,10 +392,22 @@ class _NotaFiscalEntradaPageState extends State<NotaFiscalEntradaPage> {
         ? '${_qtd(item.quantidade)} ${item.unidadeComercial}'
         : '${_qtd(item.quantidade)} ${item.unidadeComercial} × ${_qtd(item.fatorConversao)} '
               '= ${_qtd(item.quantidadeEntrada)} ${item.unidadeMedida}';
-    final destino = item.criar
-        ? 'Novo: ${item.nomeProduto ?? item.descricao}'
-              '${item.precoVenda == null ? '' : ' a ${AppFormatters.currencyText('${item.precoVenda}')}'}'
-        : '→ ${item.produtoNome ?? 'escolha o produto'}';
+    final preco = item.precoVenda;
+    final margem = item.precoAutomatico && item.margemPercentual != null
+        ? ' (margem ${_qtd(item.margemPercentual!)}%)'
+        : '';
+    final String destino;
+    if (item.criar) {
+      destino =
+          'Novo: ${item.nomeProduto ?? item.descricao}'
+          '${preco == null ? '' : ' a ${_reais(preco)}$margem'}';
+    } else {
+      final atual = item.precoAtual;
+      final mudaPreco = preco != null && atual != null && preco != atual;
+      destino =
+          '→ ${item.produtoNome ?? 'escolha o produto'}'
+          '${mudaPreco ? ' · preço ${_reais(atual)} → ${_reais(preco)}$margem' : ''}';
+    }
     return [
       '$quantidade · ${AppFormatters.currencyText('${item.valorTotal}')}',
       destino,
@@ -414,6 +440,7 @@ class _Ajuste {
     this.nomeProduto,
     this.precoVenda,
     this.categoria,
+    this.usarMargem = false,
   });
   final String acao;
   final num fatorConversao;
@@ -421,12 +448,20 @@ class _Ajuste {
   final String? nomeProduto;
   final num? precoVenda;
   final String? categoria;
+
+  /// Recalcular o preço pela margem da categoria no servidor.
+  final bool usarMargem;
 }
 
 class _ItemEditor extends StatefulWidget {
-  const _ItemEditor({required this.item, required this.catalogo});
+  const _ItemEditor({
+    required this.item,
+    required this.catalogo,
+    required this.categorias,
+  });
   final NotaFiscalItem item;
   final List<Produto> catalogo;
+  final List<CategoriaProduto> categorias;
 
   @override
   State<_ItemEditor> createState() => _ItemEditorState();
@@ -435,19 +470,26 @@ class _ItemEditor extends StatefulWidget {
 class _ItemEditorState extends State<_ItemEditor> {
   late String _acao = widget.item.acao;
   late String? _produtoId = widget.item.produtoId;
-  late String _categoria = widget.item.categoria ?? 'OUTROS';
+  late String? _categoriaId = widget.item.criar
+      ? widget.item.categoriaId
+      : null;
   late final _nome = TextEditingController(
     text: widget.item.nomeProduto ?? widget.item.descricao,
   );
   late final _preco = TextEditingController(
-    text: widget.item.precoVenda == null
-        ? ''
-        : widget.item.precoVenda!.toStringAsFixed(2).replaceAll('.', ','),
+    text: _texto(widget.item.precoVenda),
   );
   late final _fator = TextEditingController(
     text: _qtd(widget.item.fatorConversao),
   );
+
+  /// O preço segue a margem enquanto não for digitado à mão.
+  late bool _precoPelaMargem =
+      widget.item.precoAutomatico || widget.item.precoVenda == null;
   String? _erro;
+
+  static String _texto(num? valor) =>
+      valor == null ? '' : valor.toStringAsFixed(2).replaceAll('.', ',');
 
   @override
   void dispose() {
@@ -467,10 +509,50 @@ class _ItemEditorState extends State<_ItemEditor> {
     );
   }
 
+  /// Margem que vale para o item: a da categoria escolhida (produto novo)
+  /// ou a da categoria do produto do catálogo.
+  num? get _margem {
+    if (_acao == 'CRIAR') {
+      return widget.categorias
+          .where((c) => c.id == _categoriaId)
+          .firstOrNull
+          ?.margemPercentual;
+    }
+    return _produtoId == widget.item.produtoId
+        ? widget.item.margemPercentual
+        : null;
+  }
+
+  num get _custo {
+    final fator = _decimal(_fator.text) ?? widget.item.fatorConversao;
+    final entrada = widget.item.quantidade * fator;
+    return entrada == 0 ? 0 : widget.item.valorTotal / entrada;
+  }
+
+  /// Prévia do cálculo do servidor: custo + margem, para cima nos 10 centavos.
+  num? get _sugerido {
+    final m = _margem;
+    if (m == null || _custo <= 0) return null;
+    final centavos = (_custo * (100 + m) - 1e-6).ceil();
+    return (centavos / 10).ceil() / 10;
+  }
+
+  void _usarMargem() {
+    setState(() {
+      _precoPelaMargem = true;
+      _preco.text = _texto(_sugerido);
+    });
+  }
+
   void _salvar() {
     final fator = _decimal(_fator.text);
     if (fator == null || fator <= 0) {
       setState(() => _erro = 'Informe quantas unidades vêm em cada embalagem');
+      return;
+    }
+    final preco = _decimal(_preco.text);
+    if (!_precoPelaMargem && (preco == null || preco <= 0)) {
+      setState(() => _erro = 'Informe o preço de venda');
       return;
     }
     if (_acao == 'VINCULAR') {
@@ -480,17 +562,28 @@ class _ItemEditorState extends State<_ItemEditor> {
       }
       Navigator.pop(
         context,
-        _Ajuste(acao: _acao, produtoId: _produtoId, fatorConversao: fator),
+        _Ajuste(
+          acao: _acao,
+          produtoId: _produtoId,
+          fatorConversao: fator,
+          precoVenda: _precoPelaMargem ? null : preco,
+          usarMargem: _precoPelaMargem,
+        ),
       );
       return;
     }
-    final preco = _decimal(_preco.text);
     if (_nome.text.trim().isEmpty) {
       setState(() => _erro = 'Informe o nome do produto');
       return;
     }
-    if (preco == null || preco <= 0) {
-      setState(() => _erro = 'Informe o preço de venda');
+    if (_categoriaId == null) {
+      setState(() => _erro = 'Escolha a categoria');
+      return;
+    }
+    if (_precoPelaMargem && _margem == null) {
+      setState(
+        () => _erro = 'Esta categoria não tem margem: informe o preço de venda',
+      );
       return;
     }
     Navigator.pop(
@@ -498,9 +591,10 @@ class _ItemEditorState extends State<_ItemEditor> {
       _Ajuste(
         acao: _acao,
         nomeProduto: _nome.text.trim(),
-        precoVenda: preco,
-        categoria: _categoria,
+        precoVenda: _precoPelaMargem ? null : preco,
+        categoria: _categoriaId,
         fatorConversao: fator,
+        usarMargem: _precoPelaMargem,
       ),
     );
   }
@@ -511,7 +605,21 @@ class _ItemEditorState extends State<_ItemEditor> {
     final theme = Theme.of(context);
     final fator = _decimal(_fator.text) ?? item.fatorConversao;
     final entrada = item.quantidade * fator;
-    final custo = entrada == 0 ? 0 : item.valorTotal / entrada;
+    final sugerido = _sugerido;
+    final margem = _margem;
+    final atual = _acao == 'VINCULAR' && _produtoId == item.produtoId
+        ? item.precoAtual
+        : null;
+    // Com a margem, o campo mostra a prévia; o valor final vem do servidor.
+    if (_precoPelaMargem && sugerido != null) {
+      final texto = _texto(sugerido);
+      if (_preco.text != texto && atual == null) _preco.text = texto;
+    }
+    final ajuda = [
+      'Custo: ${_reais(_custo)} por ${item.unidadeMedida}',
+      if (margem != null) 'margem ${_qtd(margem)}% → ${_reais(sugerido ?? 0)}',
+      if (atual != null) 'preço atual ${_reais(atual)}',
+    ].join(' · ');
     return Padding(
       padding: EdgeInsets.only(
         left: AppSpacing.lg,
@@ -551,8 +659,11 @@ class _ItemEditorState extends State<_ItemEditor> {
                 ),
               ],
               selected: {_acao},
-              onSelectionChanged: (value) =>
-                  setState(() => _acao = value.first),
+              onSelectionChanged: (value) => setState(() {
+                _acao = value.first;
+                _precoPelaMargem = true;
+                _preco.clear();
+              }),
             ),
             const SizedBox(height: AppSpacing.lg),
             if (_acao == 'VINCULAR')
@@ -562,7 +673,11 @@ class _ItemEditorState extends State<_ItemEditor> {
                 enableFilter: true,
                 requestFocusOnTap: true,
                 label: const Text('Produto'),
-                onSelected: (value) => setState(() => _produtoId = value),
+                onSelected: (value) => setState(() {
+                  _produtoId = value;
+                  _precoPelaMargem = true;
+                  _preco.clear();
+                }),
                 dropdownMenuEntries: [
                   for (final produto in widget.catalogo)
                     if (produto.id != null)
@@ -578,34 +693,46 @@ class _ItemEditorState extends State<_ItemEditor> {
                 decoration: const InputDecoration(labelText: 'Nome do produto'),
               ),
               const SizedBox(height: AppSpacing.md),
-              TextField(
-                controller: _preco,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: InputDecoration(
-                  labelText: 'Preço de venda',
-                  prefixText: 'R\$ ',
-                  helperText:
-                      'Custo na nota: ${AppFormatters.currencyText('$custo')} por ${item.unidadeMedida}',
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
               DropdownMenu<String>(
-                initialSelection: _categoria,
+                key: const Key('nfe-item-categoria'),
+                initialSelection: _categoriaId,
                 expandedInsets: EdgeInsets.zero,
                 label: const Text('Categoria'),
-                onSelected: (value) =>
-                    setState(() => _categoria = value ?? _categoria),
+                onSelected: (value) => setState(() => _categoriaId = value),
                 dropdownMenuEntries: [
-                  for (final categoria in _categorias)
+                  for (final c in widget.categorias)
                     DropdownMenuEntry(
-                      value: categoria,
-                      label: _categoriaLabel(categoria),
+                      value: c.id,
+                      label: c.margemTexto == null
+                          ? c.nome
+                          : '${c.nome} (+${c.margemTexto})',
                     ),
                 ],
               ),
             ],
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              key: const Key('nfe-item-preco'),
+              controller: _preco,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              onChanged: (_) => setState(() => _precoPelaMargem = false),
+              decoration: InputDecoration(
+                labelText: _acao == 'VINCULAR'
+                    ? 'Novo preço de venda'
+                    : 'Preço de venda',
+                prefixText: 'R\$ ',
+                helperText: ajuda,
+                helperMaxLines: 2,
+                suffixIcon: margem != null && !_precoPelaMargem
+                    ? TextButton(
+                        onPressed: _usarMargem,
+                        child: const Text('Usar margem'),
+                      )
+                    : null,
+              ),
+            ),
             const SizedBox(height: AppSpacing.md),
             TextField(
               controller: _fator,
@@ -643,6 +770,9 @@ class _ItemEditorState extends State<_ItemEditor> {
   }
 }
 
+String _reais(num valor) =>
+    AppFormatters.currencyText(valor.toStringAsFixed(2));
+
 String _qtd(num value) {
   final text = value.toStringAsFixed(3);
   return text.replaceFirst(RegExp(r'\.?0+$'), '').replaceAll('.', ',');
@@ -653,39 +783,4 @@ String _cnpj(String value) {
   if (d.length != 14) return value;
   return '${d.substring(0, 2)}.${d.substring(2, 5)}.${d.substring(5, 8)}/'
       '${d.substring(8, 12)}-${d.substring(12)}';
-}
-
-const _categorias = <String>[
-  'BEBIDA',
-  'ALIMENTOS',
-  'LIMPEZA',
-  'HIGIENE',
-  'PADARIA',
-  'LATICINIOS',
-  'CONGELADOS',
-  'DOCES',
-  'SALGADINHOS',
-  'FRUTAS',
-  'VERDURAS',
-  'LEGUMES',
-  'CARNES',
-  'FRIOS',
-  'PETISCOS',
-  'TEMPEROS',
-  'GRAOS',
-  'MASSAS',
-  'ENLATADOS',
-  'MATINAIS',
-  'UTILIDADES',
-  'PET',
-  'INFANTIL',
-  'ELETRONICOS',
-  'PAPELARIA',
-  'DESCARTAVEIS',
-  'OUTROS',
-];
-
-String _categoriaLabel(String value) {
-  final text = value.replaceAll('_', ' ').toLowerCase();
-  return text.isEmpty ? text : '${text[0].toUpperCase()}${text.substring(1)}';
 }
