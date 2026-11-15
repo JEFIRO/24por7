@@ -24,4 +24,6 @@ Planogramas usam `GET/POST /planogramas`, posições em `/planogramas/{id}/posic
 
 Inventários usam `POST/GET /inventarios`, `GET /inventarios/{id}`, `PUT /inventarios/{id}/itens/{itemId}/contagem` e `POST /inventarios/{id}/finalizar|cancelar`. A UI atual inicia `ESTOQUE_EMPRESA`; quantidade é string decimal com três casas e o backend controla snapshot, conflitos e ajustes.
 
+Sugestões de produto usam `GET /admin/sugestoes-produto` (filtros opcionais `condominioId` e `status` = `PENDENTE|VOU_COLOCAR|DESCARTADA`) e `PUT /admin/sugestoes-produto/status` com `condominioId`, `nomeNormalizado` e `status`. A lista vem agrupada por condomínio e nome, com a contagem de moradores e sem identificá-los; a marcação é interna e o morador não é avisado.
+
 Importação usa `GET /produtos/importacao/modelo`, `POST /produtos/importacao/validar` multipart, `GET /produtos/importacao/{id}`, `POST /produtos/importacao/{id}/confirmar` e `GET /produtos/importacao/{id}/erros`. Confirmar devolve `202`; progresso é consultado sem enviar Empresa no body.

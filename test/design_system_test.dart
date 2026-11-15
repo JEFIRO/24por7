@@ -83,6 +83,17 @@ void main() {
     expect(find.byType(NavigationRail), findsNothing);
     expect(find.text('Mercado Firenze'), findsOneWidget);
     expect(find.text('CATÁLOGO'), findsOneWidget);
+    // A sidebar rola; os últimos grupos podem ficar abaixo da dobra em 900px.
+    await tester.scrollUntilVisible(
+      find.text('INTEGRAÇÕES'),
+      200,
+      scrollable: find
+          .ancestor(
+            of: find.text('CATÁLOGO'),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     expect(find.text('INTEGRAÇÕES'), findsOneWidget);
   });
 }

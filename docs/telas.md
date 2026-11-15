@@ -10,6 +10,7 @@
 - Lista de promoções: filtros, cards, status automático, pull-to-refresh e nova promoção.
 - Cadastro/edição: campos dinâmicos por abrangência/tipo, datas e seleção múltipla.
 - Detalhes: regra, período, prioridade, produtos, editar e ativar/desativar.
+- Sugestões (menu Catálogo): produtos pedidos pelos moradores, agrupados por condomínio e nome, ordenados por número de moradores; filtros por status (abre em Pendentes) e condomínio; menu por linha para marcar "Vou colocar", "Descartar" ou voltar para pendente.
 - Monitoramento: resumo, filtros por status/condomínio, cards operacionais e atualização a cada 20 segundos.
 - Detalhes do Terminal: Status, Sistema, Energia, Rede, Aplicação, Display, alertas e gráficos de 1h/6h/24h/7d.
 - Estoque: hub para estoque central, saldos dos Condomínios, transferências, movimentações e planograma.
