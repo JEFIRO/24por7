@@ -1,8 +1,11 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../core/formatters/app_formatters.dart';
+import '../../core/formatters/app_validators.dart';
+import '../../core/formatters/decimal_input_formatter.dart';
+import '../../core/formatters/mask_input_formatter.dart';
+import '../../core/formatters/quantity_input_formatter.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/app_content.dart';
 import '../../core/widgets/status_badge.dart';
@@ -27,6 +30,7 @@ class NotaFiscalEntradaPage extends StatefulWidget {
 class _NotaFiscalEntradaPageState extends State<NotaFiscalEntradaPage> {
   late final NotaFiscalEntradaRepository _repository;
   final _chave = TextEditingController();
+  final _chaveForm = GlobalKey<FormState>();
   ChaveAcessoNfe? _consulta;
   NotaFiscalEntrada? _nota;
   List<Produto>? _catalogo;
@@ -73,15 +77,12 @@ class _NotaFiscalEntradaPageState extends State<NotaFiscalEntradaPage> {
       ),
     );
     if (code == null || !mounted) return;
-    _chave.text = code.replaceAll(RegExp(r'\D'), '');
+    _chave.text = MaskInputFormatter.chaveNfe.apply(code);
     await _consultar();
   }
 
   Future<void> _consultar() async {
-    if (_digitos.length != 44) {
-      setState(() => _error = 'A chave de acesso deve ter 44 dígitos');
-      return;
-    }
+    if (!_chaveForm.currentState!.validate()) return;
     await _run(() async {
       final consulta = await _repository.consultarChave(_digitos);
       if (mounted) setState(() => _consulta = consulta);
@@ -121,7 +122,7 @@ class _NotaFiscalEntradaPageState extends State<NotaFiscalEntradaPage> {
     if (!mounted) return;
     setState(() {
       _nota = nota;
-      _chave.text = nota.chave;
+      _chave.text = MaskInputFormatter.chaveNfe.apply(nota.chave);
     });
   }
 
@@ -239,23 +240,26 @@ class _NotaFiscalEntradaPageState extends State<NotaFiscalEntradaPage> {
           subtitle:
               'Os 44 dígitos impressos no DANFE, abaixo do código de barras',
         ),
-        TextField(
-          controller: _chave,
-          keyboardType: TextInputType.number,
-          inputFormatters: [
-            FilteringTextInputFormatter.allow(RegExp(r'[\d ]')),
-            LengthLimitingTextInputFormatter(54),
-          ],
-          decoration: InputDecoration(
-            labelText: 'Chave da NF-e',
-            hintText: '0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000',
-            suffixIcon: IconButton(
-              tooltip: 'Ler código de barras do DANFE',
-              onPressed: _loading ? null : _escanear,
-              icon: const Icon(Icons.qr_code_scanner),
+        Form(
+          key: _chaveForm,
+          child: TextFormField(
+            controller: _chave,
+            keyboardType: TextInputType.number,
+            inputFormatters: const [MaskInputFormatter.chaveNfe],
+            validator: AppValidators.chaveNfe,
+            style: tabularFigures,
+            decoration: InputDecoration(
+              labelText: 'Chave da NF-e',
+              hintText:
+                  '0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000',
+              suffixIcon: IconButton(
+                tooltip: 'Ler código de barras do DANFE',
+                onPressed: _loading ? null : _escanear,
+                icon: const Icon(Icons.qr_code_scanner),
+              ),
             ),
+            onFieldSubmitted: (_) => _consultar(),
           ),
-          onSubmitted: (_) => _consultar(),
         ),
         const SizedBox(height: AppSpacing.md),
         Align(
@@ -478,6 +482,7 @@ class _ItemEditorState extends State<_ItemEditor> {
   late String? _categoriaId = widget.item.criar
       ? widget.item.categoriaId
       : null;
+  final _form = GlobalKey<FormState>();
   late final _nome = TextEditingController(
     text: widget.item.nomeProduto ?? widget.item.descricao,
   );
@@ -493,8 +498,11 @@ class _ItemEditorState extends State<_ItemEditor> {
       widget.item.precoAutomatico || widget.item.precoVenda == null;
   String? _erro;
 
+  static final _precoFormatter = DecimalInputFormatter(decimalDigits: 2);
+
+  /// Mesmo formato que a máscara produz ("1.234,56").
   static String _texto(num? valor) =>
-      valor == null ? '' : valor.toStringAsFixed(2).replaceAll('.', ',');
+      valor == null ? '' : _precoFormatter.format((valor * 100).round());
 
   @override
   void dispose() {
@@ -598,16 +606,10 @@ class _ItemEditorState extends State<_ItemEditor> {
   }
 
   void _salvar() {
-    final fator = _decimal(_fator.text);
-    if (fator == null || fator <= 0) {
-      setState(() => _erro = 'Informe quantas unidades vêm em cada embalagem');
-      return;
-    }
+    setState(() => _erro = null);
+    if (!_form.currentState!.validate()) return;
+    final fator = _decimal(_fator.text)!;
     final preco = _decimal(_preco.text);
-    if (!_precoPelaMargem && (preco == null || preco <= 0)) {
-      setState(() => _erro = 'Informe o preço de venda');
-      return;
-    }
     if (_acao == 'VINCULAR') {
       if (_produtoId == null) {
         setState(() => _erro = 'Escolha o produto do catálogo');
@@ -623,10 +625,6 @@ class _ItemEditorState extends State<_ItemEditor> {
           usarMargem: _precoPelaMargem,
         ),
       );
-      return;
-    }
-    if (_nome.text.trim().isEmpty) {
-      setState(() => _erro = 'Informe o nome do produto');
       return;
     }
     if (_categoriaId == null) {
@@ -692,170 +690,194 @@ class _ItemEditorState extends State<_ItemEditor> {
         bottom: MediaQuery.viewInsetsOf(context).bottom + AppSpacing.lg,
       ),
       child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(item.descricao, style: theme.textTheme.titleMedium),
-            Text(
-              [
-                if (item.ean != null)
-                  'EAN ${item.ean}'
-                else
-                  'Sem código de barras',
-                if (item.ncm != null) 'NCM ${item.ncm}',
-              ].join(' · '),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+        child: Form(
+          key: _form,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(item.descricao, style: theme.textTheme.titleMedium),
+              Text(
+                [
+                  if (item.ean != null)
+                    'EAN ${item.ean}'
+                  else
+                    'Sem código de barras',
+                  if (item.ncm != null) 'NCM ${item.ncm}',
+                ].join(' · '),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
-            ),
-            if (item.lotes.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.md),
-              for (final lote in item.lotes)
-                Text(
-                  [
-                    'Lote ${lote.numeroLote}',
-                    if (lote.quantidade != null)
-                      lote.quantidadeEntrada != null &&
-                              lote.quantidadeEntrada != lote.quantidade
-                          ? '${_qtd(lote.quantidade!)} ${item.unidadeComercial}'
-                                ' (${_qtd(lote.quantidadeEntrada!)} ${item.unidadeMedida})'
-                          : '${_qtd(lote.quantidade!)} ${item.unidadeComercial}',
-                    if (lote.dataFabricacao != null)
-                      'fabricação ${_dataBr(lote.dataFabricacao!)}',
-                    if (lote.dataValidade != null)
-                      'validade ${_dataBr(lote.dataValidade!)}',
-                  ].join(' · '),
-                  key: ValueKey('nfe-lote-${lote.numeroLote}'),
-                  style: theme.textTheme.bodySmall,
-                ),
-            ],
-            const SizedBox(height: AppSpacing.lg),
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(
-                  value: 'VINCULAR',
-                  label: Text('Produto do catálogo'),
-                  icon: Icon(Icons.link),
-                ),
-                ButtonSegment(
-                  value: 'CRIAR',
-                  label: Text('Criar produto'),
-                  icon: Icon(Icons.add),
-                ),
+              if (item.lotes.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.md),
+                for (final lote in item.lotes)
+                  Text(
+                    [
+                      'Lote ${lote.numeroLote}',
+                      if (lote.quantidade != null)
+                        lote.quantidadeEntrada != null &&
+                                lote.quantidadeEntrada != lote.quantidade
+                            ? '${_qtd(lote.quantidade!)} ${item.unidadeComercial}'
+                                  ' (${_qtd(lote.quantidadeEntrada!)} ${item.unidadeMedida})'
+                            : '${_qtd(lote.quantidade!)} ${item.unidadeComercial}',
+                      if (lote.dataFabricacao != null)
+                        'fabricação ${_dataBr(lote.dataFabricacao!)}',
+                      if (lote.dataValidade != null)
+                        'validade ${_dataBr(lote.dataValidade!)}',
+                    ].join(' · '),
+                    key: ValueKey('nfe-lote-${lote.numeroLote}'),
+                    style: theme.textTheme.bodySmall,
+                  ),
               ],
-              selected: {_acao},
-              onSelectionChanged: (value) => _recalcular(() {
-                _acao = value.first;
-                _precoPelaMargem = true;
-                // Produto novo herda a categoria do produto que estava
-                // vinculado (ou a sugerida pelo NCM).
-                if (_acao == 'CRIAR') {
-                  _categoriaId ??=
-                      _produto?.categoriaId ?? widget.item.categoriaId;
-                }
-              }),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            if (_acao == 'VINCULAR')
-              DropdownMenu<String>(
-                initialSelection: _produtoId,
-                expandedInsets: EdgeInsets.zero,
-                enableFilter: true,
-                requestFocusOnTap: true,
-                label: const Text('Produto'),
-                onSelected: (value) => _recalcular(() {
-                  _produtoId = value;
+              const SizedBox(height: AppSpacing.lg),
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(
+                    value: 'VINCULAR',
+                    label: Text('Produto do catálogo'),
+                    icon: Icon(Icons.link),
+                  ),
+                  ButtonSegment(
+                    value: 'CRIAR',
+                    label: Text('Criar produto'),
+                    icon: Icon(Icons.add),
+                  ),
+                ],
+                selected: {_acao},
+                onSelectionChanged: (value) => _recalcular(() {
+                  _acao = value.first;
                   _precoPelaMargem = true;
+                  // Produto novo herda a categoria do produto que estava
+                  // vinculado (ou a sugerida pelo NCM).
+                  if (_acao == 'CRIAR') {
+                    _categoriaId ??=
+                        _produto?.categoriaId ?? widget.item.categoriaId;
+                  }
                 }),
-                dropdownMenuEntries: [
-                  for (final produto in widget.catalogo)
-                    if (produto.id != null)
-                      DropdownMenuEntry(
-                        value: produto.id!,
-                        label: produto.nome,
-                      ),
-                ],
-              )
-            else ...[
-              TextField(
-                controller: _nome,
-                decoration: const InputDecoration(labelText: 'Nome do produto'),
               ),
-              const SizedBox(height: AppSpacing.md),
-              DropdownMenu<String>(
-                key: const Key('nfe-item-categoria'),
-                initialSelection: _categoriaId,
-                expandedInsets: EdgeInsets.zero,
-                label: const Text('Categoria'),
-                onSelected: (value) => _recalcular(() => _categoriaId = value),
-                dropdownMenuEntries: [
-                  for (final c in widget.categorias)
-                    DropdownMenuEntry(
-                      value: c.id,
-                      label: c.margemTexto == null
-                          ? c.nome
-                          : '${c.nome} (+${c.margemTexto})',
-                    ),
-                ],
-              ),
-            ],
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              key: const Key('nfe-item-preco'),
-              controller: _preco,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              onChanged: (_) => setState(() => _precoPelaMargem = false),
-              decoration: InputDecoration(
-                labelText: _acao == 'VINCULAR'
-                    ? 'Novo preço de venda'
-                    : 'Preço de venda',
-                prefixText: 'R\$ ',
-                helperText: ajuda,
-                helperMaxLines: 2,
-                suffixIcon: margem != null && !_precoPelaMargem
-                    ? TextButton(
-                        onPressed: _usarMargem,
-                        child: const Text('Usar margem'),
-                      )
-                    : null,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              controller: _fator,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              onChanged: (_) => _recalcular(() => _fatorDigitado = true),
-              decoration: InputDecoration(
-                labelText: 'Unidades por ${item.unidadeComercial}',
-                helperText:
-                    '${_qtd(item.quantidade)} ${item.unidadeComercial} na nota → '
-                    'entram ${_qtd(entrada)} ${item.unidadeMedida} no estoque'
-                    '${item.fatorLembrado && !_fatorDigitado ? ' · como na última nota deste fornecedor' : ''}',
-                helperMaxLines: 2,
-              ),
-            ),
-            if (_erro != null) ...[
-              const SizedBox(height: AppSpacing.md),
-              AppBanner(tone: AppStatusTone.critical, message: _erro!),
-            ],
-            const SizedBox(height: AppSpacing.lg),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancelar'),
+              const SizedBox(height: AppSpacing.lg),
+              if (_acao == 'VINCULAR')
+                DropdownMenu<String>(
+                  initialSelection: _produtoId,
+                  expandedInsets: EdgeInsets.zero,
+                  enableFilter: true,
+                  requestFocusOnTap: true,
+                  label: const Text('Produto'),
+                  onSelected: (value) => _recalcular(() {
+                    _produtoId = value;
+                    _precoPelaMargem = true;
+                  }),
+                  dropdownMenuEntries: [
+                    for (final produto in widget.catalogo)
+                      if (produto.id != null)
+                        DropdownMenuEntry(
+                          value: produto.id!,
+                          label: produto.nome,
+                        ),
+                  ],
+                )
+              else ...[
+                TextFormField(
+                  controller: _nome,
+                  textCapitalization: TextCapitalization.sentences,
+                  validator: AppValidators.obrigatorio(
+                    'Informe o nome do produto',
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'Nome do produto',
+                  ),
                 ),
-                const SizedBox(width: AppSpacing.sm),
-                FilledButton(onPressed: _salvar, child: const Text('Salvar')),
+                const SizedBox(height: AppSpacing.md),
+                DropdownMenu<String>(
+                  key: const Key('nfe-item-categoria'),
+                  initialSelection: _categoriaId,
+                  expandedInsets: EdgeInsets.zero,
+                  label: const Text('Categoria'),
+                  onSelected: (value) =>
+                      _recalcular(() => _categoriaId = value),
+                  dropdownMenuEntries: [
+                    for (final c in widget.categorias)
+                      DropdownMenuEntry(
+                        value: c.id,
+                        label: c.margemTexto == null
+                            ? c.nome
+                            : '${c.nome} (+${c.margemTexto})',
+                      ),
+                  ],
+                ),
               ],
-            ),
-          ],
+              const SizedBox(height: AppSpacing.md),
+              TextFormField(
+                key: const Key('nfe-item-preco'),
+                controller: _preco,
+                keyboardType: TextInputType.number,
+                inputFormatters: [_precoFormatter],
+                style: tabularFigures,
+                // Pela margem o servidor calcula; digitado, precisa ser > 0.
+                validator: (value) => _precoPelaMargem
+                    ? null
+                    : AppValidators.valorPositivo(
+                        value,
+                        vazio: 'Informe o preço de venda',
+                      ),
+                onChanged: (_) => setState(() => _precoPelaMargem = false),
+                decoration: InputDecoration(
+                  labelText: _acao == 'VINCULAR'
+                      ? 'Novo preço de venda'
+                      : 'Preço de venda',
+                  prefixText: 'R\$ ',
+                  helperText: ajuda,
+                  helperMaxLines: 2,
+                  suffixIcon: margem != null && !_precoPelaMargem
+                      ? TextButton(
+                          onPressed: _usarMargem,
+                          child: const Text('Usar margem'),
+                        )
+                      : null,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              TextFormField(
+                controller: _fator,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                inputFormatters: const [QuantityInputFormatter()],
+                style: tabularFigures,
+                validator: (value) => AppValidators.quantidade(
+                  value,
+                  vazio: 'Informe quantas unidades vêm em cada embalagem',
+                  naoPositiva: 'Precisa ser maior que zero',
+                ),
+                onChanged: (_) => _recalcular(() => _fatorDigitado = true),
+                decoration: InputDecoration(
+                  labelText: 'Unidades por ${item.unidadeComercial}',
+                  helperText:
+                      '${_qtd(item.quantidade)} ${item.unidadeComercial} na nota → '
+                      'entram ${_qtd(entrada)} ${item.unidadeMedida} no estoque'
+                      '${item.fatorLembrado && !_fatorDigitado ? ' · como na última nota deste fornecedor' : ''}',
+                  helperMaxLines: 2,
+                ),
+              ),
+              if (_erro != null) ...[
+                const SizedBox(height: AppSpacing.md),
+                AppBanner(tone: AppStatusTone.critical, message: _erro!),
+              ],
+              const SizedBox(height: AppSpacing.lg),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Cancelar'),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  FilledButton(onPressed: _salvar, child: const Text('Salvar')),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

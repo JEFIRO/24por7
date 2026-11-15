@@ -180,13 +180,10 @@ void main() {
       expect(find.text('Informe a quantidade'), findsOneWidget);
 
       final campo = find.widgetWithText(TextField, 'Quantidade');
+      // A máscara corta na terceira casa decimal.
       await tester.enterText(campo, '1,2345');
-      await tester.tap(find.text('Confirmar'));
       await tester.pump();
-      expect(
-        find.text('Use um número com até 3 casas decimais'),
-        findsOneWidget,
-      );
+      expect(tester.widget<TextField>(campo).controller!.text, '1,234');
 
       await tester.enterText(campo, '0');
       await tester.tap(find.text('Confirmar'));

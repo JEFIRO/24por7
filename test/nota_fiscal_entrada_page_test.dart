@@ -276,7 +276,7 @@ void main() {
       await tester.pumpAndSettle();
 
       String preco() => tester
-          .widget<TextField>(find.byKey(const Key('nfe-item-preco')))
+          .widget<TextFormField>(find.byKey(const Key('nfe-item-preco')))
           .controller!
           .text;
 
@@ -340,7 +340,7 @@ void main() {
       findsOneWidget,
     );
     final preco = tester
-        .widget<TextField>(find.byKey(const Key('nfe-item-preco')))
+        .widget<TextFormField>(find.byKey(const Key('nfe-item-preco')))
         .controller!
         .text;
     // 36,00 por caixa / 12 = 3,00 + 30% de Bebidas.

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/widgets/app_refresh.dart';
 import '../../core/widgets/app_feedback.dart';
 import '../../core/formatters/app_formatters.dart';
+import '../../core/formatters/app_validators.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/app_content.dart';
 import '../../core/widgets/async_state.dart';
@@ -219,6 +220,7 @@ Future<bool> iniciarInventario(
 ) async {
   bool cega = false;
   final descricao = TextEditingController();
+  final formKey = GlobalKey<FormState>();
   final criar = await showDialog<bool>(
     context: context,
     builder: (context) => StatefulBuilder(
@@ -226,41 +228,46 @@ Future<bool> iniciarInventario(
         title: const Text('Novo inventário'),
         content: SizedBox(
           width: 440,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const InputDecorator(
-                decoration: InputDecoration(
-                  labelText: 'Local',
-                  prefixIcon: Icon(Icons.warehouse_outlined),
-                  enabled: false,
+          child: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const InputDecorator(
+                  decoration: InputDecoration(
+                    labelText: 'Local',
+                    prefixIcon: Icon(Icons.warehouse_outlined),
+                    enabled: false,
+                  ),
+                  child: Text('Estoque central'),
                 ),
-                child: Text('Estoque central'),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              TextField(
-                controller: descricao,
-                decoration: const InputDecoration(
-                  labelText: 'Descrição (opcional)',
+                const SizedBox(height: AppSpacing.lg),
+                TextFormField(
+                  controller: descricao,
+                  maxLength: 180,
+                  validator: AppValidators.maximo(180),
+                  decoration: const InputDecoration(
+                    labelText: 'Descrição (opcional)',
+                  ),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                value: cega,
-                title: const Text('Contagem cega'),
-                subtitle: const Text(
-                  'Oculta o saldo esperado durante a contagem',
+                const SizedBox(height: AppSpacing.md),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: cega,
+                  title: const Text('Contagem cega'),
+                  subtitle: const Text(
+                    'Oculta o saldo esperado durante a contagem',
+                  ),
+                  onChanged: (value) => setLocal(() => cega = value),
                 ),
-                onChanged: (value) => setLocal(() => cega = value),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              const AppBanner(
-                tone: AppStatusTone.info,
-                message: 'O saldo atual será congelado como referência.',
-              ),
-            ],
+                const SizedBox(height: AppSpacing.sm),
+                const AppBanner(
+                  tone: AppStatusTone.info,
+                  message: 'O saldo atual será congelado como referência.',
+                ),
+              ],
+            ),
           ),
         ),
         actions: [
@@ -269,7 +276,11 @@ Future<bool> iniciarInventario(
             child: const Text('Cancelar'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: () {
+              if (formKey.currentState!.validate()) {
+                Navigator.pop(context, true);
+              }
+            },
             child: const Text('Iniciar'),
           ),
         ],

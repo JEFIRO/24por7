@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/formatters/app_validators.dart';
+import '../../core/formatters/quantity_input_formatter.dart';
 import '../../core/widgets/app_feedback.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_tokens.dart';
@@ -57,52 +59,62 @@ class _InventarioDetailPageState extends State<InventarioDetailPage> {
 
   Future<void> _contar(InventarioItem item) async {
     final quantidade = TextEditingController(
-      text: item.quantidadeContada?.normalized ?? '',
+      text: item.quantidadeContada?.normalized.replaceAll('.', ',') ?? '',
     );
     final motivo = TextEditingController(text: item.motivoAjuste ?? '');
+    final formKey = GlobalKey<FormState>();
     final confirmar = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(item.nome),
         content: SizedBox(
           width: 400,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                [
-                  'SKU ${item.codigoInterno}',
-                  if (item.localizacaoPlanograma != null)
-                    item.localizacaoPlanograma!,
-                ].join(' · '),
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+          child: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  [
+                    'SKU ${item.codigoInterno}',
+                    if (item.localizacaoPlanograma != null)
+                      item.localizacaoPlanograma!,
+                  ].join(' · '),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              TextField(
-                controller: quantidade,
-                autofocus: true,
-                style: tabularFigures,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                  signed: true,
+                const SizedBox(height: AppSpacing.lg),
+                TextFormField(
+                  controller: quantidade,
+                  autofocus: true,
+                  style: tabularFigures,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  inputFormatters: const [QuantityInputFormatter()],
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
+                  // Contar zero é válido: o produto pode ter acabado.
+                  validator: (value) =>
+                      AppValidators.quantidade(value, positiva: false),
+                  decoration: InputDecoration(
+                    labelText: 'Quantidade contada',
+                    helperText: 'Até 3 casas decimais',
+                    suffixText: item.unidadeMedida,
+                  ),
                 ),
-                decoration: InputDecoration(
-                  labelText: 'Quantidade contada',
-                  helperText: 'Até 3 casas decimais',
-                  suffixText: item.unidadeMedida,
+                const SizedBox(height: AppSpacing.md),
+                TextFormField(
+                  controller: motivo,
+                  maxLength: 300,
+                  validator: AppValidators.maximo(300),
+                  decoration: const InputDecoration(
+                    labelText: 'Observação (opcional)',
+                  ),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextField(
-                controller: motivo,
-                decoration: const InputDecoration(
-                  labelText: 'Observação (opcional)',
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
         actions: [
@@ -111,7 +123,11 @@ class _InventarioDetailPageState extends State<InventarioDetailPage> {
             child: const Text('Cancelar'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: () {
+              if (formKey.currentState!.validate()) {
+                Navigator.pop(context, true);
+              }
+            },
             child: const Text('Confirmar contagem'),
           ),
         ],
@@ -119,10 +135,7 @@ class _InventarioDetailPageState extends State<InventarioDetailPage> {
     );
     if (confirmar != true) return;
     try {
-      final decimal = DecimalValue.parse(
-        quantidade.text.replaceAll(',', '.'),
-        maxScale: 3,
-      );
+      final decimal = DecimalValue.parse(quantidade.text, maxScale: 3);
       final updated = await _repository.contar(
         widget.inventarioId,
         item.id,

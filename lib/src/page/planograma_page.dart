@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/formatters/app_validators.dart';
 import '../../core/widgets/app_content.dart';
 import '../../core/widgets/async_state.dart';
 import '../model/produto.dart';
@@ -26,22 +27,39 @@ class _PlanogramaPageState extends State<PlanogramaPage> {
   Future<void> create() async {
     final nome = TextEditingController();
     final descricao = TextEditingController();
+    final formKey = GlobalKey<FormState>();
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Novo planograma'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nome,
-              decoration: const InputDecoration(labelText: 'Nome'),
-            ),
-            TextField(
-              controller: descricao,
-              decoration: const InputDecoration(labelText: 'Descrição'),
-            ),
-          ],
+        content: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: nome,
+                autofocus: true,
+                maxLength: 150,
+                textCapitalization: TextCapitalization.sentences,
+                validator: (v) =>
+                    AppValidators.obrigatorio('Informe o nome do planograma')(
+                      v,
+                    ) ??
+                    AppValidators.maximo(150)(v),
+                decoration: const InputDecoration(labelText: 'Nome'),
+              ),
+              TextFormField(
+                controller: descricao,
+                maxLength: 600,
+                maxLines: null,
+                validator: AppValidators.maximo(600),
+                decoration: const InputDecoration(
+                  labelText: 'Descrição (opcional)',
+                ),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -49,13 +67,17 @@ class _PlanogramaPageState extends State<PlanogramaPage> {
             child: const Text('Cancelar'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: () {
+              if (formKey.currentState!.validate()) {
+                Navigator.pop(context, true);
+              }
+            },
             child: const Text('Criar'),
           ),
         ],
       ),
     );
-    if (ok == true && nome.text.trim().isNotEmpty) {
+    if (ok == true) {
       try {
         await repository.criarPlanograma(
           nome.text.trim(),
@@ -155,20 +177,24 @@ class _PlanogramaDetailPageState extends State<PlanogramaDetailPage> {
         estante = TextEditingController(),
         prateleira = TextEditingController(),
         posicao = TextEditingController();
+    final formKey = GlobalKey<FormState>();
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Nova posição'),
         content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _field(setor, 'Setor'),
-              _field(corredor, 'Corredor'),
-              _field(estante, 'Estante'),
-              _field(prateleira, 'Prateleira'),
-              _field(posicao, 'Posição'),
-            ],
+          child: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _field(setor, 'Setor', max: 100),
+                _field(corredor, 'Corredor'),
+                _field(estante, 'Estante'),
+                _field(prateleira, 'Prateleira'),
+                _field(posicao, 'Posição'),
+              ],
+            ),
           ),
         ),
         actions: [
@@ -177,7 +203,11 @@ class _PlanogramaDetailPageState extends State<PlanogramaDetailPage> {
             child: const Text('Cancelar'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: () {
+              if (formKey.currentState!.validate()) {
+                Navigator.pop(context, true);
+              }
+            },
             child: const Text('Salvar'),
           ),
         ],
@@ -186,11 +216,11 @@ class _PlanogramaDetailPageState extends State<PlanogramaDetailPage> {
     if (ok == true) {
       try {
         final result = await widget.repository.adicionarPosicao(planograma.id, {
-          'setor': setor.text,
-          'corredor': corredor.text,
-          'estante': estante.text,
-          'prateleira': prateleira.text,
-          'posicao': posicao.text,
+          'setor': setor.text.trim(),
+          'corredor': corredor.text.trim(),
+          'estante': estante.text.trim(),
+          'prateleira': prateleira.text.trim(),
+          'posicao': posicao.text.trim(),
           'ordem': planograma.posicoes.length + 1,
         });
         setState(() => planograma = result);
@@ -208,19 +238,36 @@ class _PlanogramaDetailPageState extends State<PlanogramaDetailPage> {
       _message(e);
       return;
     }
-    if (!mounted || products.isEmpty) return;
-    String id = products.first.id!;
+    if (!mounted) return;
+    if (products.isEmpty) {
+      _message('Cadastre um produto antes de montar o planograma.');
+      return;
+    }
+    String? id = products.first.id;
+    final formKey = GlobalKey<FormState>();
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialog) => AlertDialog(
           title: Text('Produto em ${posicao.localizacao}'),
-          content: DropdownButtonFormField<String>(
-            initialValue: id,
-            items: products
-                .map((p) => DropdownMenuItem(value: p.id, child: Text(p.nome)))
-                .toList(),
-            onChanged: (v) => setDialog(() => id = v!),
+          content: Form(
+            key: formKey,
+            child: DropdownButtonFormField<String>(
+              initialValue: id,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Produto'),
+              validator: AppValidators.selecionado('Escolha o produto'),
+              items: products
+                  .where((p) => p.id != null)
+                  .map(
+                    (p) => DropdownMenuItem(
+                      value: p.id,
+                      child: Text(p.nome, overflow: TextOverflow.ellipsis),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (v) => setDialog(() => id = v),
+            ),
           ),
           actions: [
             TextButton(
@@ -228,7 +275,11 @@ class _PlanogramaDetailPageState extends State<PlanogramaDetailPage> {
               child: const Text('Cancelar'),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(context, true),
+              onPressed: () {
+                if (formKey.currentState!.validate()) {
+                  Navigator.pop(context, true);
+                }
+              },
               child: const Text('Adicionar'),
             ),
           ],
@@ -237,7 +288,10 @@ class _PlanogramaDetailPageState extends State<PlanogramaDetailPage> {
     );
     if (ok == true) {
       try {
-        final result = await widget.repository.adicionarProduto(posicao.id, id);
+        final result = await widget.repository.adicionarProduto(
+          posicao.id,
+          id!,
+        );
         setState(() => planograma = result);
       } catch (e) {
         _message(e);
@@ -324,10 +378,14 @@ class _PlanogramaDetailPageState extends State<PlanogramaDetailPage> {
   );
 }
 
-Widget _field(TextEditingController c, String label) => Padding(
+/// Campo opcional da posição; o servidor aceita até [max] caracteres.
+Widget _field(TextEditingController c, String label, {int max = 50}) => Padding(
   padding: const EdgeInsets.only(bottom: 10),
-  child: TextField(
+  child: TextFormField(
     controller: c,
+    maxLength: max,
+    textCapitalization: TextCapitalization.sentences,
+    validator: AppValidators.maximo(max),
     decoration: InputDecoration(labelText: label),
   ),
 );

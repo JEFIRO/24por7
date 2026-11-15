@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_motion.dart';
 import '../../core/widgets/app_refresh.dart';
+import '../../core/formatters/app_validators.dart';
 import '../../core/formatters/produto_labels.dart';
+import '../../core/formatters/quantity_input_formatter.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/app_content.dart';
 import '../../core/widgets/async_state.dart';
@@ -427,31 +429,15 @@ Future<bool> movimentarEstoqueCentral(
   // sem querer dobrar o estoque.
   final quantidade = TextEditingController();
   final motivo = TextEditingController();
-  String? erroQuantidade;
+  final formKey = GlobalKey<FormState>();
   String? erroEnvio;
   var salvando = false;
   // Valida e grava com o painel aberto: um erro não descarta o que foi
   // digitado.
   Future<void> confirmar(BuildContext context, StateSetter setPanel) async {
-    final texto = quantidade.text.trim();
-    DecimalValue? valor;
-    String? invalido;
-    if (texto.isEmpty) {
-      invalido = 'Informe a quantidade';
-    } else if (!RegExp(r'^-?\d+([\.,]\d{1,3})?$').hasMatch(texto)) {
-      invalido = 'Use um número com até 3 casas decimais';
-    } else {
-      valor = DecimalValue.parse(texto);
-      if (operacao != 'AJUSTE' && !valor.isPositive) {
-        invalido = 'A quantidade deve ser maior que zero';
-      }
-    }
-    if (invalido != null || valor == null) {
-      setPanel(() => erroQuantidade = invalido);
-      return;
-    }
+    if (!formKey.currentState!.validate()) return;
+    final valor = DecimalValue.parse(quantidade.text.trim(), maxScale: 3);
     setPanel(() {
-      erroQuantidade = null;
       erroEnvio = null;
       salvando = true;
     });
@@ -507,98 +493,124 @@ Future<bool> movimentarEstoqueCentral(
         Flexible(
           child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (item == null)
-                  DropdownButtonFormField<String>(
-                    initialValue: produtoId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Produto'),
-                    items: produtos
-                        .map(
-                          (p) => DropdownMenuItem(
-                            value: p.id,
-                            child: Text(
-                              p.nome,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+            child: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (item == null)
+                    DropdownButtonFormField<String>(
+                      initialValue: produtoId,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Produto'),
+                      items: produtos
+                          .map(
+                            (p) => DropdownMenuItem(
+                              value: p.id,
+                              child: Text(
+                                p.nome,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          )
+                          .toList(),
+                      validator: AppValidators.selecionado('Escolha o produto'),
+                      onChanged: (v) => produtoId = v!,
+                    )
+                  else
+                    SizedBox(
+                      width: double.infinity,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.produto,
+                            style: theme.textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                          Text(
+                            'SKU ${item.codigoInterno} · Saldo atual: '
+                            '${item.quantidade.fixedScale(3).replaceAll('.', ',')} ${item.unidadeMedida}',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
-                        )
-                        .toList(),
-                    onChanged: (v) => produtoId = v!,
-                  )
-                else
-                  SizedBox(
-                    width: double.infinity,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(item.produto, style: theme.textTheme.titleMedium),
-                        const SizedBox(height: AppSpacing.xs),
-                        Text(
-                          'SKU ${item.codigoInterno} · Saldo atual: '
-                          '${item.quantidade.fixedScale(3).replaceAll('.', ',')} ${item.unidadeMedida}',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                const SizedBox(height: AppSpacing.xl),
-                if (!somenteEntrada)
-                  SizedBox(
-                    width: double.infinity,
-                    child: SegmentedButton<String>(
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(value: 'ENTRADA', label: Text('Entrada')),
-                        ButtonSegment(value: 'SAIDA', label: Text('Saída')),
-                        ButtonSegment(value: 'AJUSTE', label: Text('Ajuste')),
-                      ],
-                      selected: {operacao},
-                      onSelectionChanged: (v) =>
-                          setPanel(() => operacao = v.first),
-                    ),
-                  ),
-                const SizedBox(height: AppSpacing.md),
-                TextField(
-                  controller: quantidade,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                    signed: true,
-                  ),
-                  onChanged: (_) => setPanel(() => erroQuantidade = null),
-                  decoration: InputDecoration(
-                    errorText: erroQuantidade,
-                    labelText: operacao == 'AJUSTE'
-                        ? 'Saldo físico contado'
-                        : 'Quantidade',
-                    helperText:
-                        _novoSaldo(item, operacao, quantidade.text) ??
-                        'Até 3 casas decimais; saldo negativo é permitido no ajuste',
-                    helperStyle:
-                        _novoSaldo(item, operacao, quantidade.text) == null
-                        ? null
-                        : theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
+                  const SizedBox(height: AppSpacing.xl),
+                  if (!somenteEntrada)
+                    SizedBox(
+                      width: double.infinity,
+                      child: SegmentedButton<String>(
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(
+                            value: 'ENTRADA',
+                            label: Text('Entrada'),
                           ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: motivo,
-                  maxLength: 300,
-                  decoration: const InputDecoration(labelText: 'Motivo'),
-                ),
-                if (erroEnvio != null) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  AppBanner(tone: AppStatusTone.critical, message: erroEnvio!),
+                          ButtonSegment(value: 'SAIDA', label: Text('Saída')),
+                          ButtonSegment(value: 'AJUSTE', label: Text('Ajuste')),
+                        ],
+                        selected: {operacao},
+                        onSelectionChanged: (v) {
+                          setPanel(() => operacao = v.first);
+                          // A regra muda com a operação (ajuste aceita zero).
+                          if (quantidade.text.isNotEmpty) {
+                            formKey.currentState?.validate();
+                          }
+                        },
+                      ),
+                    ),
                   const SizedBox(height: AppSpacing.md),
+                  TextFormField(
+                    controller: quantidade,
+                    keyboardType: TextInputType.numberWithOptions(
+                      decimal: true,
+                      signed: operacao == 'AJUSTE',
+                    ),
+                    inputFormatters: [
+                      QuantityInputFormatter(signed: operacao == 'AJUSTE'),
+                    ],
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    validator: (value) => AppValidators.quantidade(
+                      value,
+                      positiva: operacao != 'AJUSTE',
+                    ),
+                    onChanged: (_) => setPanel(() {}),
+                    decoration: InputDecoration(
+                      labelText: operacao == 'AJUSTE'
+                          ? 'Saldo físico contado'
+                          : 'Quantidade',
+                      helperText:
+                          _novoSaldo(item, operacao, quantidade.text) ??
+                          'Até 3 casas decimais; saldo negativo é permitido no ajuste',
+                      helperStyle:
+                          _novoSaldo(item, operacao, quantidade.text) == null
+                          ? null
+                          : theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: motivo,
+                    maxLength: 300,
+                    validator: AppValidators.maximo(300),
+                    decoration: const InputDecoration(labelText: 'Motivo'),
+                  ),
+                  if (erroEnvio != null) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    AppBanner(
+                      tone: AppStatusTone.critical,
+                      message: erroEnvio!,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),

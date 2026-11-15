@@ -12,6 +12,11 @@ class MaskInputFormatter extends TextInputFormatter {
   static const phone = MaskInputFormatter('(##) #####-####');
   static const date = MaskInputFormatter('##/##/####');
 
+  /// Chave de acesso da NF-e: 44 dígitos em 11 grupos de 4.
+  static const chaveNfe = MaskInputFormatter(
+    '#### #### #### #### #### #### #### #### #### #### ####',
+  );
+
   String apply(String text) {
     final digits = text.replaceAll(RegExp(r'\D'), '');
     final out = StringBuffer();

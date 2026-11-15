@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../core/formatters/app_validators.dart';
+import '../../core/formatters/quantity_input_formatter.dart';
 import '../../core/widgets/app_refresh.dart';
 import '../../core/formatters/app_formatters.dart';
 import '../../core/theme/app_tokens.dart';
@@ -250,6 +252,10 @@ class _TransferenciaFormPageState extends State<TransferenciaFormPage> {
   // Mantém a ordem em que os produtos foram adicionados.
   final selected = <String, _ItemSelecionado>{};
   final obs = TextEditingController();
+  final _form = GlobalKey<FormState>();
+
+  /// Depois da primeira tentativa, quantidade vazia também aparece como erro.
+  bool _tentouConfirmar = false;
   String? destino;
   bool loading = true;
   bool saving = false;
@@ -379,68 +385,76 @@ class _TransferenciaFormPageState extends State<TransferenciaFormPage> {
                     constraints: const BoxConstraints(
                       maxWidth: AppLayout.formMaxWidth,
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        DropdownButtonFormField<String>(
-                          initialValue: destino,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Do estoque central para',
-                            prefixIcon: Icon(Icons.apartment_outlined),
-                          ),
-                          items: condos
-                              .map(
-                                (c) => DropdownMenuItem(
-                                  value: c.id,
-                                  child: Text(
-                                    c.nome,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: (v) => setState(() => destino = v),
-                        ),
-                        const SizedBox(height: AppSpacing.xl),
-                        AppSectionTitle(
-                          'Produtos',
-                          subtitle: count == 0
-                              ? 'Nenhum produto adicionado'
-                              : _itemCount(count),
-                          trailing: count == 0
-                              ? null
-                              : TextButton.icon(
-                                  onPressed: _adicionar,
-                                  icon: const Icon(Icons.add, size: 18),
-                                  label: const Text('Adicionar'),
-                                ),
-                        ),
-                        if (count == 0)
-                          AppEmptyState(
-                            icon: Icons.add_shopping_cart_outlined,
-                            title: 'Adicione os produtos a transferir',
-                            message:
-                                'Busque por nome, SKU ou código de barras no estoque central.',
-                            action: FilledButton.icon(
-                              onPressed: _adicionar,
-                              icon: const Icon(Icons.search),
-                              label: const Text('Buscar produtos'),
+                    child: Form(
+                      key: _form,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          DropdownButtonFormField<String>(
+                            initialValue: destino,
+                            validator: AppValidators.selecionado(
+                              'Escolha o condomínio de destino',
                             ),
-                          )
-                        else
-                          for (final item in selected.values)
-                            _itemRow(theme, item),
-                        const SizedBox(height: AppSpacing.xl),
-                        TextField(
-                          controller: obs,
-                          maxLength: 600,
-                          decoration: const InputDecoration(
-                            labelText: 'Observação (opcional)',
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Do estoque central para',
+                              prefixIcon: Icon(Icons.apartment_outlined),
+                            ),
+                            items: condos
+                                .map(
+                                  (c) => DropdownMenuItem(
+                                    value: c.id,
+                                    child: Text(
+                                      c.nome,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (v) => setState(() => destino = v),
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: AppSpacing.xl),
+                          AppSectionTitle(
+                            'Produtos',
+                            subtitle: count == 0
+                                ? 'Nenhum produto adicionado'
+                                : _itemCount(count),
+                            trailing: count == 0
+                                ? null
+                                : TextButton.icon(
+                                    onPressed: _adicionar,
+                                    icon: const Icon(Icons.add, size: 18),
+                                    label: const Text('Adicionar'),
+                                  ),
+                          ),
+                          if (count == 0)
+                            AppEmptyState(
+                              icon: Icons.add_shopping_cart_outlined,
+                              title: 'Adicione os produtos a transferir',
+                              message:
+                                  'Busque por nome, SKU ou código de barras no estoque central.',
+                              action: FilledButton.icon(
+                                onPressed: _adicionar,
+                                icon: const Icon(Icons.search),
+                                label: const Text('Buscar produtos'),
+                              ),
+                            )
+                          else
+                            for (final item in selected.values)
+                              _itemRow(theme, item),
+                          const SizedBox(height: AppSpacing.xl),
+                          TextFormField(
+                            controller: obs,
+                            maxLength: 600,
+                            maxLines: null,
+                            validator: AppValidators.maximo(600),
+                            decoration: const InputDecoration(
+                              labelText: 'Observação (opcional)',
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -451,7 +465,11 @@ class _TransferenciaFormPageState extends State<TransferenciaFormPage> {
 
   Widget _itemRow(ThemeData theme, _ItemSelecionado item) {
     final e = item.estoque;
-    final erro = _erroQuantidade(e, item.quantidade.text);
+    final erro = _erroQuantidade(
+      e,
+      item.quantidade.text,
+      obrigatoria: _tentouConfirmar,
+    );
     return Container(
       padding: const EdgeInsets.only(top: AppSpacing.md, bottom: AppSpacing.md),
       decoration: BoxDecoration(
@@ -492,6 +510,8 @@ class _TransferenciaFormPageState extends State<TransferenciaFormPage> {
               ),
               _QuantidadeStepper(
                 controller: item.quantidade,
+                validator: (value) =>
+                    _erroQuantidade(e, value ?? '', obrigatoria: true),
                 max: e.quantidade,
                 unidade: e.unidadeMedida,
                 hasError: erro != null,
@@ -516,21 +536,19 @@ class _TransferenciaFormPageState extends State<TransferenciaFormPage> {
   }
 
   Future<void> confirmar() async {
-    if (destino == null || selected.isEmpty) {
-      _message('Selecione o destino e pelo menos um produto');
+    setState(() => _tentouConfirmar = true);
+    if (selected.isEmpty) {
+      _message('Adicione pelo menos um produto');
+      return;
+    }
+    if (!_form.currentState!.validate()) {
+      _message('Corrija os campos destacados');
       return;
     }
     final itens = <TransferenciaItem>[];
     for (final item in selected.values) {
       final e = item.estoque;
       final raw = item.quantidade.text.trim();
-      final erro = raw.isEmpty
-          ? 'Informe a quantidade'
-          : _erroQuantidade(e, raw);
-      if (erro != null) {
-        _message('${e.produto}: $erro');
-        return;
-      }
       itens.add(
         TransferenciaItem(
           produtoId: e.produtoId,
@@ -612,30 +630,32 @@ class _TransferenciaFormPageState extends State<TransferenciaFormPage> {
 
 String _qty(DecimalValue value, String unidade) => '${value.friendly} $unidade';
 
-/// Erro da quantidade digitada, ou null se ela vale (ou ainda está vazia).
-String? _erroQuantidade(EstoqueCentral e, String raw) {
-  if (raw.trim().isEmpty) return null;
-  if (!RegExp(r'^\d+([\.,]\d{1,3})?$').hasMatch(raw.trim())) {
-    return 'Até 3 casas decimais';
-  }
-  final q = DecimalValue.parse(raw, maxScale: 3);
-  if (!q.isPositive) return 'Maior que zero';
-  if (q.scaledInteger > e.quantidade.scaledInteger) {
-    return 'Só há ${e.quantidade.friendly} ${e.unidadeMedida} disponível';
-  }
-  return null;
-}
+/// Erro da quantidade digitada, ou null se ela vale. Vazia só é erro com
+/// [obrigatoria].
+String? _erroQuantidade(
+  EstoqueCentral e,
+  String raw, {
+  bool obrigatoria = false,
+}) => AppValidators.quantidade(
+  raw,
+  obrigatoria: obrigatoria,
+  maximo: e.quantidade,
+  unidade: e.unidadeMedida,
+  naoPositiva: 'Maior que zero',
+);
 
 /// Campo de quantidade com − e + de uma unidade, limitado ao disponível.
 class _QuantidadeStepper extends StatelessWidget {
   const _QuantidadeStepper({
     required this.controller,
+    required this.validator,
     required this.max,
     required this.unidade,
     required this.hasError,
     required this.onChanged,
   });
   final TextEditingController controller;
+  final FormFieldValidator<String> validator;
   final DecimalValue max;
   final String unidade;
   final bool hasError;
@@ -687,13 +707,27 @@ class _QuantidadeStepper extends StatelessWidget {
         const SizedBox(width: AppSpacing.xs),
         SizedBox(
           width: 72,
-          child: TextField(
+          child: TextFormField(
             controller: controller,
             textAlign: TextAlign.center,
             style: tabularFigures.copyWith(fontWeight: FontWeight.w600),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: const [QuantityInputFormatter()],
+            validator: validator,
             onChanged: (_) => onChanged(),
             decoration: InputDecoration(
+              // A mensagem aparece abaixo da linha inteira, não no campo
+              // de 72 px.
+              errorStyle: const TextStyle(fontSize: 0, height: 0),
+              errorBorder: border.copyWith(
+                borderSide: BorderSide(color: theme.colorScheme.error),
+              ),
+              focusedErrorBorder: border.copyWith(
+                borderSide: BorderSide(
+                  color: theme.colorScheme.error,
+                  width: 2,
+                ),
+              ),
               isDense: true,
               hintText: '0',
               contentPadding: const EdgeInsets.symmetric(

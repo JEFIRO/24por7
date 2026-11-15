@@ -80,6 +80,51 @@ void main() {
     expect(find.text('Digite uma data válida'), findsOneWidget);
   });
 
+  testWidgets('etapa da senha mostra o CPF e pede para salvar ao avançar', (
+    tester,
+  ) async {
+    bool pediuParaSalvar() => tester.testTextInput.log.any(
+      (call) =>
+          call.method == 'TextInput.finishAutofillContext' &&
+          call.arguments == true,
+    );
+    await pump(tester);
+    expect(find.byType(AutofillGroup), findsOneWidget);
+    await fill(tester, {'gestorNome': 'Ana', 'gestorSobrenome': 'Silva'});
+    await next(tester);
+    await fill(tester, {
+      'gestorCpf': '12345678901',
+      'gestorNascimento': '05031990',
+    });
+    await next(tester);
+    await fill(tester, {'gestorEmail': 'ana@x.com'});
+    await next(tester);
+    expect(find.text('Crie sua senha'), findsOneWidget);
+    expect(pediuParaSalvar(), isFalse);
+
+    // CPF (usuário) e senha juntos, no mesmo grupo de preenchimento.
+    TextField campo(String key) => tester.widget<TextField>(
+      find.descendant(
+        of: find.byKey(Key('onboarding-$key')),
+        matching: find.byType(TextField),
+      ),
+    );
+    expect(campo('gestorCpfAcesso').controller!.text, '123.456.789-01');
+    expect(campo('gestorCpfAcesso').readOnly, isTrue);
+    expect(campo('gestorCpfAcesso').autofillHints, [AutofillHints.username]);
+    expect(campo('gestorSenha').autofillHints, [AutofillHints.newPassword]);
+
+    // Senha inválida não pede para salvar.
+    await fill(tester, {'gestorSenha': '123'});
+    await next(tester);
+    expect(pediuParaSalvar(), isFalse);
+
+    await fill(tester, {'gestorSenha': 'segredo123'});
+    await next(tester);
+    expect(find.text('Qual é a sua empresa?'), findsOneWidget);
+    expect(pediuParaSalvar(), isTrue);
+  });
+
   testWidgets('percorre as etapas, revisa e envia o cadastro completo', (
     tester,
   ) async {

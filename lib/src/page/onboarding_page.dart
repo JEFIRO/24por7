@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/formatters/mask_input_formatter.dart';
+import '../../core/formatters/text_input_formatters.dart';
 import '../../core/navigation/app_routes.dart';
 import '../../core/theme/app_brand.dart';
 import '../../core/theme/app_motion.dart';
@@ -34,7 +35,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
   late final OperationalRepository _repository;
   bool _loading = false;
   bool _showPassword = false;
-  bool _showTechnical = false;
   String? _error;
   int _step = 0;
 
@@ -43,6 +43,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
   static const _stepCount = 10;
   static const _reviewStep = _stepCount - 1;
+  static const _passwordStep = 3;
 
   TextEditingController _controller(String key) =>
       _fields.putIfAbsent(key, TextEditingController.new);
@@ -172,12 +173,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
         'cnpj': _digits('condominioCnpj'),
         'endereco': address,
       },
-      'terminal': {
-        'nome': _value('terminalNome'),
-        'serialNumber': _value('terminalSerial'),
-        'macAddress': _value('terminalMac'),
-        'ipAddress': _value('terminalIp'),
-      },
+      'terminal': {'nome': _value('terminalNome')},
     };
   }
 
@@ -303,6 +299,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
   void _next() {
     if (_loading) return;
     if (!_form.currentState!.validate()) return;
+    // Senha criada: o celular/navegador oferece salvar CPF + senha agora.
+    // Na revisão esses campos já saíram da tela e não seriam salvos.
+    if (_step == _passwordStep) TextInput.finishAutofillContext();
     if (_step == _reviewStep) {
       _submit();
     } else {
@@ -338,6 +337,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
     Widget? suffix,
     bool first = false,
     bool last = false,
+    bool readOnly = false,
+    String? keyName,
   }) {
     final scheme = Theme.of(context).colorScheme;
     // Sem linha nem contorno: o rótulo fica dentro do campo e o foco é
@@ -349,9 +350,10 @@ class _OnboardingPageState extends State<OnboardingPage> {
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: TextFormField(
-        key: Key('onboarding-$key'),
+        key: Key('onboarding-${keyName ?? key}'),
         controller: _controller(key),
         autofocus: first,
+        readOnly: readOnly,
         obscureText: secret && !_showPassword,
         keyboardType: keyboard,
         textCapitalization: capitalization,
@@ -491,6 +493,16 @@ class _OnboardingPageState extends State<OnboardingPage> {
       ),
     ],
     3 => [
+      // O CPF digitado antes é o usuário do login: fica junto da senha para
+      // o gerenciador de senhas salvar os dois.
+      _field(
+        'gestorCpf',
+        'CPF (seu usuário de acesso)',
+        keyName: 'gestorCpfAcesso',
+        readOnly: true,
+        validator: null,
+        autofill: const [AutofillHints.username],
+      ),
       _field(
         'gestorSenha',
         'Senha',
@@ -570,7 +582,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
           capitalization: TextCapitalization.characters,
           formatters: [
             LengthLimitingTextInputFormatter(2),
-            const _UpperCaseFormatter(),
+            const UpperCaseInputFormatter(),
           ],
           validator: _uf,
         ),
@@ -605,7 +617,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
       _field(
         'terminalCodigo',
         'Código de pareamento (opcional)',
-        last: !_showTechnical,
+        last: true,
         hint: 'XXXX-XXXX',
         helper: 'Aparece na tela do Terminal. Leia o QR Code ou digite.',
         capitalization: TextCapitalization.characters,
@@ -616,45 +628,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
           onPressed: _loading ? null : _scanPairingCode,
           icon: const Icon(Icons.qr_code_scanner),
         ),
-      ),
-      // O pareamento já registra série, MAC e IP do equipamento; digitar à
-      // mão só faz sentido sem o Terminal por perto.
-      Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton.icon(
-          onPressed: () => setState(() => _showTechnical = !_showTechnical),
-          icon: Icon(
-            _showTechnical ? Icons.expand_less : Icons.expand_more,
-            size: 18,
-          ),
-          label: const Text('Informar dados técnicos à mão'),
-        ),
-      ),
-      AppReveal(
-        child: !_showTechnical
-            ? null
-            : Column(
-                key: const ValueKey('technical'),
-                children: [
-                  _field(
-                    'terminalSerial',
-                    'Número de série (opcional)',
-                    validator: null,
-                  ),
-                  _field(
-                    'terminalMac',
-                    'Endereço MAC (opcional)',
-                    validator: null,
-                  ),
-                  _field(
-                    'terminalIp',
-                    'IP local (opcional)',
-                    last: true,
-                    keyboard: TextInputType.number,
-                    validator: null,
-                  ),
-                ],
-              ),
       ),
     ],
     _ => _review(),
@@ -743,124 +716,128 @@ class _OnboardingPageState extends State<OnboardingPage> {
             constraints: const BoxConstraints(maxWidth: 520),
             child: Form(
               key: _form,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.sm,
-                      AppSpacing.sm,
-                      AppSpacing.xl,
-                      0,
-                    ),
-                    child: Row(
-                      children: [
-                        IconButton(
-                          tooltip: _step == 0 ? 'Voltar ao login' : 'Voltar',
-                          onPressed: _loading ? null : _back,
-                          icon: const Icon(Icons.arrow_back),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: AppProgressBar(
-                            value: (_step + 1) / _stepCount,
+              // Sair do cadastro no meio não salva nada no gerenciador.
+              child: AutofillGroup(
+                onDisposeAction: AutofillContextAction.cancel,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.sm,
+                        AppSpacing.sm,
+                        AppSpacing.xl,
+                        0,
+                      ),
+                      child: Row(
+                        children: [
+                          IconButton(
+                            tooltip: _step == 0 ? 'Voltar ao login' : 'Voltar',
+                            onPressed: _loading ? null : _back,
+                            icon: const Icon(Icons.arrow_back),
                           ),
-                        ),
-                        const SizedBox(width: AppSpacing.md),
-                        Text(
-                          '${_step + 1} de $_stepCount',
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: AppProgressBar(
+                              value: (_step + 1) / _stepCount,
+                            ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: AppSpacing.md),
+                          Text(
+                            '${_step + 1} de $_stepCount',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  Expanded(
-                    child: SingleChildScrollView(
+                    Expanded(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.xl,
+                          AppSpacing.lg,
+                          AppSpacing.xl,
+                          AppSpacing.lg,
+                        ),
+                        // A etapa nova entra do lado para onde se avança.
+                        child: AnimatedSwitcher(
+                          duration: AppMotion.of(context, AppMotion.base),
+                          switchInCurve: AppMotion.enter,
+                          switchOutCurve: AppMotion.exit,
+                          layoutBuilder: (current, previous) => Stack(
+                            alignment: Alignment.topCenter,
+                            children: [...previous, ?current],
+                          ),
+                          transitionBuilder: (child, animation) {
+                            final entering = child.key == ValueKey(_step);
+                            final from =
+                                (_forward ? 1 : -1) * (entering ? 1 : -1);
+                            return FadeTransition(
+                              opacity: animation,
+                              child: SlideTransition(
+                                position: Tween(
+                                  begin: Offset(.06 * from, 0),
+                                  end: Offset.zero,
+                                ).animate(animation),
+                                child: child,
+                              ),
+                            );
+                          },
+                          child: step,
+                        ),
+                      ),
+                    ),
+                    Padding(
                       padding: const EdgeInsets.fromLTRB(
                         AppSpacing.xl,
-                        AppSpacing.lg,
+                        0,
                         AppSpacing.xl,
                         AppSpacing.lg,
                       ),
-                      // A etapa nova entra do lado para onde se avança.
-                      child: AnimatedSwitcher(
-                        duration: AppMotion.of(context, AppMotion.base),
-                        switchInCurve: AppMotion.enter,
-                        switchOutCurve: AppMotion.exit,
-                        layoutBuilder: (current, previous) => Stack(
-                          alignment: Alignment.topCenter,
-                          children: [...previous, ?current],
-                        ),
-                        transitionBuilder: (child, animation) {
-                          final entering = child.key == ValueKey(_step);
-                          final from =
-                              (_forward ? 1 : -1) * (entering ? 1 : -1);
-                          return FadeTransition(
-                            opacity: animation,
-                            child: SlideTransition(
-                              position: Tween(
-                                begin: Offset(.06 * from, 0),
-                                end: Offset.zero,
-                              ).animate(animation),
-                              child: child,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          AppReveal(
+                            child: _error == null
+                                ? null
+                                : Padding(
+                                    key: ValueKey(_error),
+                                    padding: const EdgeInsets.only(
+                                      bottom: AppSpacing.md,
+                                    ),
+                                    child: AppBanner(
+                                      tone: AppStatusTone.critical,
+                                      message: _error!,
+                                    ),
+                                  ),
+                          ),
+                          FilledButton.icon(
+                            key: const Key('onboarding-next'),
+                            onPressed: _loading ? null : _next,
+                            iconAlignment: IconAlignment.end,
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size.fromHeight(56),
+                              shape: const StadiumBorder(),
+                              textStyle: theme.textTheme.titleMedium,
                             ),
-                          );
-                        },
-                        child: step,
+                            icon: AppBusyIcon(
+                              busy: _loading,
+                              icon: review ? Icons.check : Icons.arrow_forward,
+                            ),
+                            label: Text(
+                              _loading
+                                  ? 'Criando…'
+                                  : review
+                                  ? 'Criar empresa'
+                                  : 'Continuar',
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.xl,
-                      0,
-                      AppSpacing.xl,
-                      AppSpacing.lg,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        AppReveal(
-                          child: _error == null
-                              ? null
-                              : Padding(
-                                  key: ValueKey(_error),
-                                  padding: const EdgeInsets.only(
-                                    bottom: AppSpacing.md,
-                                  ),
-                                  child: AppBanner(
-                                    tone: AppStatusTone.critical,
-                                    message: _error!,
-                                  ),
-                                ),
-                        ),
-                        FilledButton.icon(
-                          key: const Key('onboarding-next'),
-                          onPressed: _loading ? null : _next,
-                          iconAlignment: IconAlignment.end,
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size.fromHeight(56),
-                            shape: const StadiumBorder(),
-                            textStyle: theme.textTheme.titleMedium,
-                          ),
-                          icon: AppBusyIcon(
-                            busy: _loading,
-                            icon: review ? Icons.check : Icons.arrow_forward,
-                          ),
-                          label: Text(
-                            _loading
-                                ? 'Criando…'
-                                : review
-                                ? 'Criar empresa'
-                                : 'Continuar',
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -868,14 +845,4 @@ class _OnboardingPageState extends State<OnboardingPage> {
       ),
     );
   }
-}
-
-class _UpperCaseFormatter extends TextInputFormatter {
-  const _UpperCaseFormatter();
-
-  @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) => newValue.copyWith(text: newValue.text.toUpperCase());
 }
