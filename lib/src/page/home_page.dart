@@ -21,6 +21,7 @@ import 'mercado_pago_page.dart';
 import 'monitoring_dashboard_page.dart';
 import 'categoria_produto_page.dart';
 import 'promocao_list_page.dart';
+import 'sugestao_produto_page.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({
@@ -80,6 +81,7 @@ class _HomePageState extends State<HomePage> {
     AppRoutes.pagamentos => const PaymentHistoryPage(),
     AppRoutes.produtos => const ListaProduto(),
     AppRoutes.promocoes => const PromocaoListPage(),
+    AppRoutes.sugestoes => const SugestaoProdutoPage(),
     AppRoutes.categorias => const CategoriaProdutoPage(),
     AppRoutes.estoque => const EstoqueHubPage(),
     AppRoutes.mercadoPago => const MercadoPagoPage(),

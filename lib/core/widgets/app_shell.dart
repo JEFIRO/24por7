@@ -78,6 +78,13 @@ const appDestinations = <AppDestination>[
     'Catálogo',
   ),
   AppDestination(
+    AppRoutes.sugestoes,
+    'Sugestões',
+    Icons.lightbulb_outline,
+    Icons.lightbulb,
+    'Catálogo',
+  ),
+  AppDestination(
     AppRoutes.estoque,
     'Estoque',
     Icons.warehouse_outlined,
