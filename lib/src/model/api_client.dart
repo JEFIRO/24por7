@@ -24,6 +24,12 @@ class ApiException implements Exception {
       'Código de barras já está associado a outro produto.',
     'PRODUCT_NOT_FOUND' => 'Produto não encontrado.',
     'TENANT_MISMATCH' => 'O recurso não pertence à empresa atual.',
+    'PASSWORD_RESET_INVALID' =>
+      'Código inválido ou expirado. Peça um novo código.',
+    'PASSWORD_RESET_RATE_LIMITED' =>
+      'Muitas tentativas. Aguarde alguns minutos e tente de novo.',
+    _ when statusCode == 429 =>
+      'Muitas tentativas. Aguarde alguns minutos e tente de novo.',
     'VALIDATION_ERROR' when fieldErrors.isNotEmpty =>
       fieldErrors.values.expand((messages) => messages).join('\n'),
     _ => message,

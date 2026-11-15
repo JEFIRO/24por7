@@ -1,6 +1,6 @@
 # API do backend
 
-A URL é configurada com `--dart-define=API_URL=https://...`; o padrão do emulador Android é `http://10.0.2.2:8080`. O login usa `POST /auth/login/admin` e o token recebido é enviado como `Authorization: Bearer`.
+A URL é configurada com `--dart-define=API_URL=https://...`; o padrão do emulador Android é `http://10.0.2.2:8080`. O login usa `POST /auth/login/admin` e o token recebido é enviado como `Authorization: Bearer`. A recuperação de senha, sem login, usa `POST /user/recuperar` (`cpf`; envia código de 6 dígitos ao e-mail), `POST /user/validar` (`cpf`, `code`; devolve `token`) e `POST /user/redefinir-senha` (`cpf`, `token`, `novaSenha` com 8 a 100 caracteres); erros `PASSWORD_RESET_INVALID` e `PASSWORD_RESET_RATE_LIMITED`.
 
 Produtos usam `GET /produtos`, `GET /produtos/id?id={uuid}`, `GET /produtos/{codigo}`, `POST /produtos` e `PUT /produtos/{id}`. O JSON separa `codigoInterno`, `codigosBarras[]`, dados comerciais, `ativo` e `fiscal` opcional. Cadastro sem nova foto usa JSON; multipart continua disponível no backend. Disponibilidade usa `POST /condominios/{id}/estoque` com `produtoId`, `quantidade` decimal e `ativo`.
 

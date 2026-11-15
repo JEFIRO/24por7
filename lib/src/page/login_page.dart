@@ -7,6 +7,7 @@ import '../../core/widgets/app_entrance.dart';
 import '../../core/widgets/brand_logo.dart';
 import '../model/api_client.dart';
 import '../model/empresa_branding.dart';
+import 'recuperar_senha_page.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key, this.intendedRoute = '/dashboard'});
@@ -20,6 +21,7 @@ class _LoginPageState extends State<LoginPage> {
   final _cpf = TextEditingController();
   final _senha = TextEditingController();
   bool _loading = false;
+  bool _mostrarSenha = false;
   String? _error;
 
   @override
@@ -49,6 +51,20 @@ class _LoginPageState extends State<LoginPage> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _recuperarSenha() async {
+    final cpf = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => RecuperarSenhaPage(cpfInicial: _cpf.text),
+      ),
+    );
+    if (cpf == null || !mounted) return;
+    setState(() {
+      _cpf.text = cpf;
+      _senha.clear();
+      _error = null;
+    });
   }
 
   @override
@@ -99,22 +115,44 @@ class _LoginPageState extends State<LoginPage> {
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 TextFormField(
+                  key: const Key('login-senha'),
                   controller: _senha,
-                  obscureText: true,
-                  decoration: const InputDecoration(
+                  obscureText: !_mostrarSenha,
+                  autofillHints: const [AutofillHints.password],
+                  decoration: InputDecoration(
                     labelText: 'Senha',
-                    prefixIcon: Icon(Icons.lock_outline),
+                    prefixIcon: const Icon(Icons.lock_outline),
+                    suffixIcon: IconButton(
+                      tooltip: _mostrarSenha
+                          ? 'Esconder senha'
+                          : 'Mostrar senha',
+                      onPressed: () =>
+                          setState(() => _mostrarSenha = !_mostrarSenha),
+                      icon: Icon(
+                        _mostrarSenha
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                      ),
+                    ),
                   ),
                   validator: (v) =>
                       v == null || v.isEmpty ? 'Informe a senha' : null,
                   onFieldSubmitted: (_) => _login(),
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    key: const Key('login-esqueci-senha'),
+                    onPressed: _loading ? null : _recuperarSenha,
+                    child: const Text('Esqueci minha senha'),
+                  ),
                 ),
                 AppReveal(
                   child: _error == null
                       ? null
                       : Padding(
                           key: ValueKey(_error),
-                          padding: const EdgeInsets.only(top: AppSpacing.lg),
+                          padding: const EdgeInsets.only(top: AppSpacing.sm),
                           child: Text(
                             _error!,
                             style: Theme.of(context).textTheme.bodyMedium

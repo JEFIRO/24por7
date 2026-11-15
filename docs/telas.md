@@ -1,6 +1,7 @@
 # Telas
 
-- Login administrativo: CPF, senha, loading e mensagem de erro.
+- Login administrativo: CPF, senha com botão para mostrar/esconder, loading, mensagem de erro e link "Esqueci minha senha".
+- Recuperar senha: CPF, código de 6 dígitos enviado ao e-mail (com reenvio) e nova senha com confirmação; ao concluir volta ao login com o CPF preenchido.
 - Home: acesso destacado a Promoções e aos fluxos existentes de Produto.
 - Produtos: lista com SKU, barcode principal/quantidade de códigos, preço e status; loading, erro/retry, vazio e refresh.
 - Cadastro/edição de Produto: dados comerciais, vários códigos de barras, principal, fiscal opcional e ativo.
