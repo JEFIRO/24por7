@@ -29,6 +29,7 @@ Map<String, dynamic> _item(
   'acao': acao,
   'unidadeMedida': 'UN',
   'fatorConversao': fator,
+  'embalagem': unidade != 'UN',
   'quantidadeEntrada': 2 * fator,
   'custoUnitarioVenda': 72 / (2 * fator),
   'status': status,
@@ -63,7 +64,10 @@ NotaFiscalEntrada _nota({
 }
 
 class _FakeRepository extends NotaFiscalEntradaRepository {
-  _FakeRepository() : super(client: ApiClient());
+  _FakeRepository({this.item}) : super(client: ApiClient());
+
+  /// Item que a nota traz ao abrir; padrão: produto novo em CX.
+  final Map<String, dynamic>? item;
   final ajustes = <Map<String, Object?>>[];
   var confirmou = false;
 
@@ -82,7 +86,7 @@ class _FakeRepository extends NotaFiscalEntradaRepository {
 
   @override
   Future<NotaFiscalEntrada> buscar(String id) async =>
-      _nota(itens: [_item(1, unidade: 'CX')]);
+      _nota(itens: [item ?? _item(1, unidade: 'CX')]);
 
   @override
   Future<NotaFiscalEntrada> enviarXml(Uint8List bytes, String fileName) =>
@@ -233,5 +237,113 @@ void main() {
     expect(ajuste['usarMargem'], isTrue);
     expect(ajuste['preco'], isNull);
     expect(ajuste['categoria'], 'cat-bebidas');
+  });
+
+  testWidgets(
+    'caixa vinculada: preço acompanha o fator, a regra e a troca de opção',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      // Como na nota gravada antes do fator: 36,00 + 30% = 46,80 por "unidade".
+      final repository = _FakeRepository(
+        item: {
+          ..._item(1, status: 'AVISO', acao: 'VINCULAR', preco: 46.8),
+          'unidadeComercial': 'CX',
+          'embalagem': true,
+          'produtoId': 'prod-1',
+          'produtoNome': 'REFRIGERANTE',
+          'precoAtual': 5.5,
+          'precoAutomatico': true,
+          'margemPercentual': 30,
+        },
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: NotaFiscalEntradaPage(
+            repository: repository,
+            produtos: () async => const [],
+          ),
+        ),
+      );
+      await tester.enterText(find.byType(TextField), _chave);
+      await tester.tap(find.text('Consultar chave'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Abrir'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('nfe-item-1')));
+      await tester.pumpAndSettle();
+
+      String preco() => tester
+          .widget<TextField>(find.byKey(const Key('nfe-item-preco')))
+          .controller!
+          .text;
+
+      // Sem o fator, não sugere o preço da caixa inteira: fica o atual.
+      expect(preco(), '5,50');
+      expect(find.textContaining('informe as unidades por CX'), findsOneWidget);
+
+      // 12 latas: 3,00 + 30% = 3,90, menor que 5,50 → mantém (não baixar).
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Unidades por CX'),
+        '12',
+      );
+      await tester.pumpAndSettle();
+      expect(preco(), '5,50');
+      expect(find.textContaining('não baixar'), findsOneWidget);
+
+      // Trocar para "Criar produto" não apaga o preço: vem pela margem.
+      await tester.tap(find.text('Criar produto'));
+      await tester.pumpAndSettle();
+      expect(preco(), '3,90');
+      await tester.tap(find.text('Produto do catálogo'));
+      await tester.pumpAndSettle();
+      expect(preco(), '5,50');
+    },
+  );
+
+  testWidgets('fator lembrado da última nota já calcula pela margem', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repository = _FakeRepository(
+      item: {
+        ..._item(1, status: 'PRONTO', unidade: 'CX', fator: 12, preco: 3.9),
+        'fatorConfirmado': true,
+        'fatorLembrado': true,
+        'precoAutomatico': true,
+        'mensagem': 'Produto novo · 12 por CX, como na última nota',
+      },
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: NotaFiscalEntradaPage(
+          repository: repository,
+          produtos: () async => const [],
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), _chave);
+    await tester.tap(find.text('Consultar chave'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Abrir'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('nfe-item-1')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('como na última nota deste fornecedor'),
+      findsOneWidget,
+    );
+    final preco = tester
+        .widget<TextField>(find.byKey(const Key('nfe-item-preco')))
+        .controller!
+        .text;
+    // 36,00 por caixa / 12 = 3,00 + 30% de Bebidas.
+    expect(preco, '3,90');
   });
 }

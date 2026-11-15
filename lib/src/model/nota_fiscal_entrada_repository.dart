@@ -56,6 +56,20 @@ class NotaFiscalEntradaRepository {
     }),
   );
 
+  /// Lotes recebidos por NF-e que vencem nos próximos [dias].
+  Future<List<ValidadeLote>> validades({
+    int dias = 60,
+    bool semEstoque = false,
+  }) async {
+    final data = await client.get(
+      '$_base/validades?dias=$dias&semEstoque=$semEstoque',
+    );
+    return [
+      for (final e in (data as List? ?? const []).whereType<Map>())
+        ValidadeLote.fromJson(Map<String, dynamic>.from(e)),
+    ];
+  }
+
   Future<NotaFiscalEntrada> confirmar(String id) async =>
       _nota(await client.post('$_base/$id/confirmar', {}));
 

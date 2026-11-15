@@ -12,6 +12,7 @@ import 'movimentacao_estoque_page.dart';
 import 'nota_fiscal_entrada_page.dart';
 import 'planograma_page.dart';
 import 'transferencia_estoque_page.dart';
+import 'validade_lote_page.dart';
 
 /// Tela única de Estoque: saldos e histórico por local, transferências e
 /// inventários em abas, e as operações do dia a dia no cabeçalho.
@@ -29,6 +30,7 @@ class _EstoqueHubPageState extends State<EstoqueHubPage>
   static const _saldos = 0;
   static const _historico = 1;
   static const _inventarios = 3;
+  static const _validades = 4;
 
   late final EstoqueRepository _repository;
   late final InventarioRepository _inventarioRepository;
@@ -48,7 +50,7 @@ class _EstoqueHubPageState extends State<EstoqueHubPage>
     _repository = widget.repository ?? EstoqueRepository();
     _inventarioRepository =
         widget.inventarioRepository ?? InventarioRepository();
-    _tabs = TabController(length: 4, vsync: this)
+    _tabs = TabController(length: 5, vsync: this)
       ..addListener(() {
         if (_tabs.index != _tab) setState(() => _tab = _tabs.index);
       });
@@ -251,7 +253,7 @@ class _EstoqueHubPageState extends State<EstoqueHubPage>
         controller: _tabs,
         isScrollable: true,
         tabAlignment: TabAlignment.start,
-        // Mais justo no celular, para as quatro abas caberem sem rolar.
+        // Mais justo no celular, para as abas caberem com pouca rolagem.
         labelPadding: mobile
             ? const EdgeInsets.symmetric(horizontal: AppSpacing.sm)
             : null,
@@ -260,6 +262,7 @@ class _EstoqueHubPageState extends State<EstoqueHubPage>
           Tab(text: 'Histórico'),
           Tab(text: 'Transferências'),
           Tab(text: 'Inventários'),
+          Tab(text: 'Validades'),
         ],
       ),
       const SizedBox(height: AppSpacing.xl),
@@ -303,6 +306,7 @@ class _EstoqueHubPageState extends State<EstoqueHubPage>
           condominioId: local,
           header: header,
         ),
+        _validades => ValidadeLotePage(key: key, header: header),
         _inventarios => InventarioListPage(
           key: key,
           repository: _inventarioRepository,

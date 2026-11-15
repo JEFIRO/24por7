@@ -16,6 +16,7 @@ class NotaFiscalEntrada {
     required this.entradasLancadas,
     required this.itens,
     this.dataEmissao,
+    this.naoReduzirPreco = true,
   });
 
   final String id;
@@ -33,6 +34,9 @@ class NotaFiscalEntrada {
   final int entradasLancadas;
   final List<NotaFiscalItem> itens;
   final DateTime? dataEmissao;
+
+  /// Regra da Empresa: custo menor não baixa o preço do produto.
+  final bool naoReduzirPreco;
 
   bool get concluida => status == 'CONCLUIDA';
 
@@ -52,6 +56,7 @@ class NotaFiscalEntrada {
         produtosCriados: (json['produtosCriados'] as num?)?.toInt() ?? 0,
         entradasLancadas: (json['entradasLancadas'] as num?)?.toInt() ?? 0,
         dataEmissao: DateTime.tryParse(json['dataEmissao']?.toString() ?? ''),
+        naoReduzirPreco: json['naoReduzirPreco'] != false,
         itens: ((json['itens'] as List?) ?? const [])
             .whereType<Map>()
             .map((e) => NotaFiscalItem.fromJson(Map<String, dynamic>.from(e)))
@@ -85,6 +90,10 @@ class NotaFiscalItem {
     this.categoriaId,
     this.margemPercentual,
     this.mensagem,
+    this.embalagem = false,
+    this.fatorConfirmado = false,
+    this.fatorLembrado = false,
+    this.lotes = const [],
   });
 
   final String id;
@@ -116,6 +125,18 @@ class NotaFiscalItem {
   final num? margemPercentual;
   final String? mensagem;
 
+  /// Nota em caixa, fardo, pacote...: pede as unidades por embalagem.
+  final bool embalagem;
+
+  /// Unidades por embalagem já informadas (na revisão ou pela memória).
+  final bool fatorConfirmado;
+
+  /// O fator veio da última nota deste fornecedor com o mesmo produto.
+  final bool fatorLembrado;
+
+  /// Lotes informados pelo fornecedor, da validade mais próxima à mais distante.
+  final List<LoteNotaFiscal> lotes;
+
   bool get criar => acao == 'CRIAR';
 
   factory NotaFiscalItem.fromJson(Map<String, dynamic> json) => NotaFiscalItem(
@@ -145,6 +166,13 @@ class NotaFiscalItem {
         ? null
         : _num(json['margemPercentual']),
     mensagem: json['mensagem']?.toString(),
+    embalagem: json['embalagem'] == true,
+    fatorConfirmado: json['fatorConfirmado'] == true,
+    fatorLembrado: json['fatorLembrado'] == true,
+    lotes: ((json['lotes'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => LoteNotaFiscal.fromJson(Map<String, dynamic>.from(e)))
+        .toList(),
   );
 }
 
@@ -184,3 +212,90 @@ class ChaveAcessoNfe {
 
 num _num(Object? value, [num fallback = 0]) =>
     value is num ? value : num.tryParse(value?.toString() ?? '') ?? fallback;
+
+DateTime? _data(Object? value) =>
+    value == null ? null : DateTime.tryParse(value.toString());
+
+/// Lote de um item da NF-e (grupo rastro do XML).
+class LoteNotaFiscal {
+  const LoteNotaFiscal({
+    required this.numeroLote,
+    this.quantidade,
+    this.quantidadeEntrada,
+    this.dataFabricacao,
+    this.dataValidade,
+  });
+
+  final String numeroLote;
+
+  /// Na unidade da nota (ex.: caixas).
+  final num? quantidade;
+
+  /// Na unidade de venda, já com as unidades por embalagem.
+  final num? quantidadeEntrada;
+  final DateTime? dataFabricacao;
+  final DateTime? dataValidade;
+
+  factory LoteNotaFiscal.fromJson(Map<String, dynamic> json) => LoteNotaFiscal(
+    numeroLote: json['numeroLote']?.toString() ?? '',
+    quantidade: json['quantidade'] == null ? null : _num(json['quantidade']),
+    quantidadeEntrada: json['quantidadeEntrada'] == null
+        ? null
+        : _num(json['quantidadeEntrada']),
+    dataFabricacao: _data(json['dataFabricacao']),
+    dataValidade: _data(json['dataValidade']),
+  );
+}
+
+/// Lote recebido por NF-e e quanto falta para vencer.
+class ValidadeLote {
+  const ValidadeLote({
+    required this.produtoId,
+    required this.produtoNome,
+    required this.numeroLote,
+    required this.dataValidade,
+    required this.diasParaVencer,
+    required this.situacao,
+    required this.unidadeMedida,
+    required this.saldoCentral,
+    this.quantidadeRecebida,
+    this.notaNumero,
+    this.fornecedor,
+    this.recebidoEm,
+  });
+
+  final String produtoId;
+  final String produtoNome;
+  final String numeroLote;
+  final DateTime dataValidade;
+  final int diasParaVencer;
+
+  /// VENCIDO, VENCE_EM_BREVE (até 30 dias) ou NO_PRAZO.
+  final String situacao;
+  final String unidadeMedida;
+  final num saldoCentral;
+  final num? quantidadeRecebida;
+  final String? notaNumero;
+  final String? fornecedor;
+  final DateTime? recebidoEm;
+
+  bool get vencido => situacao == 'VENCIDO';
+  bool get venceEmBreve => situacao == 'VENCE_EM_BREVE';
+
+  factory ValidadeLote.fromJson(Map<String, dynamic> json) => ValidadeLote(
+    produtoId: json['produtoId']?.toString() ?? '',
+    produtoNome: json['produtoNome']?.toString() ?? '',
+    numeroLote: json['numeroLote']?.toString() ?? '',
+    dataValidade: _data(json['dataValidade']) ?? DateTime(1970),
+    diasParaVencer: (json['diasParaVencer'] as num?)?.toInt() ?? 0,
+    situacao: json['situacao']?.toString() ?? 'NO_PRAZO',
+    unidadeMedida: json['unidadeMedida']?.toString() ?? 'UN',
+    saldoCentral: _num(json['saldoCentral']),
+    quantidadeRecebida: json['quantidadeRecebida'] == null
+        ? null
+        : _num(json['quantidadeRecebida']),
+    notaNumero: json['notaNumero']?.toString(),
+    fornecedor: json['fornecedor']?.toString(),
+    recebidoEm: _data(json['recebidoEm']),
+  );
+}

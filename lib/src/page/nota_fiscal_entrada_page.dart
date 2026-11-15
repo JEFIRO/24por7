@@ -164,6 +164,7 @@ class _NotaFiscalEntradaPageState extends State<NotaFiscalEntradaPage> {
         item: item,
         catalogo: _catalogo!,
         categorias: _categorias!,
+        naoReduzirPreco: nota.naoReduzirPreco,
       ),
     );
     if (ajuste == null) return;
@@ -408,9 +409,11 @@ class _NotaFiscalEntradaPageState extends State<NotaFiscalEntradaPage> {
           '→ ${item.produtoNome ?? 'escolha o produto'}'
           '${mudaPreco ? ' · preço ${_reais(atual)} → ${_reais(preco)}$margem' : ''}';
     }
+    final lotes = _resumoLotes(item.lotes);
     return [
       '$quantidade · ${AppFormatters.currencyText('${item.valorTotal}')}',
       destino,
+      ?lotes,
       if (item.mensagem != null && item.status != 'PRONTO') item.mensagem!,
     ].join('\n');
   }
@@ -458,10 +461,12 @@ class _ItemEditor extends StatefulWidget {
     required this.item,
     required this.catalogo,
     required this.categorias,
+    this.naoReduzirPreco = true,
   });
   final NotaFiscalItem item;
   final List<Produto> catalogo;
   final List<CategoriaProduto> categorias;
+  final bool naoReduzirPreco;
 
   @override
   State<_ItemEditor> createState() => _ItemEditorState();
@@ -477,7 +482,7 @@ class _ItemEditorState extends State<_ItemEditor> {
     text: widget.item.nomeProduto ?? widget.item.descricao,
   );
   late final _preco = TextEditingController(
-    text: _texto(widget.item.precoVenda),
+    text: _texto(_precoPelaMargem ? _previsto : widget.item.precoVenda),
   );
   late final _fator = TextEditingController(
     text: _qtd(widget.item.fatorConversao),
@@ -509,38 +514,86 @@ class _ItemEditorState extends State<_ItemEditor> {
     );
   }
 
+  Produto? get _produto =>
+      widget.catalogo.where((p) => p.id == _produtoId).firstOrNull;
+
+  num? _margemDa(String? categoriaId) => widget.categorias
+      .where((c) => c.id == categoriaId)
+      .firstOrNull
+      ?.margemPercentual;
+
   /// Margem que vale para o item: a da categoria escolhida (produto novo)
   /// ou a da categoria do produto do catálogo.
   num? get _margem {
-    if (_acao == 'CRIAR') {
-      return widget.categorias
-          .where((c) => c.id == _categoriaId)
-          .firstOrNull
-          ?.margemPercentual;
+    if (_acao == 'CRIAR') return _margemDa(_categoriaId);
+    if (_produtoId == widget.item.produtoId &&
+        widget.item.margemPercentual != null) {
+      return widget.item.margemPercentual;
     }
-    return _produtoId == widget.item.produtoId
-        ? widget.item.margemPercentual
-        : null;
+    return _margemDa(_produto?.categoriaId);
   }
 
+  /// Preço de hoje do produto do catálogo escolhido.
+  num? get _atual {
+    if (_acao != 'VINCULAR' || _produtoId == null) return null;
+    if (_produtoId == widget.item.produtoId && widget.item.precoAtual != null) {
+      return widget.item.precoAtual;
+    }
+    final preco = _produto?.preco.normalized;
+    return preco == null ? null : num.tryParse(preco);
+  }
+
+  num get _fatorAtual => _decimal(_fator.text) ?? widget.item.fatorConversao;
+
+  /// Caixa ou fardo ainda com 1 unidade por embalagem: o custo é o da
+  /// embalagem inteira e a margem espera o fator.
+  bool get _aguardandoFator =>
+      widget.item.embalagem &&
+      _fatorAtual == 1 &&
+      !widget.item.fatorConfirmado &&
+      !_fatorDigitado;
+
+  /// O usuário mexeu nas unidades por embalagem neste editor.
+  bool _fatorDigitado = false;
+
   num get _custo {
-    final fator = _decimal(_fator.text) ?? widget.item.fatorConversao;
-    final entrada = widget.item.quantidade * fator;
+    final entrada = widget.item.quantidade * _fatorAtual;
     return entrada == 0 ? 0 : widget.item.valorTotal / entrada;
   }
 
   /// Prévia do cálculo do servidor: custo + margem, para cima nos 10 centavos.
   num? get _sugerido {
     final m = _margem;
-    if (m == null || _custo <= 0) return null;
+    if (m == null || _custo <= 0 || _aguardandoFator) return null;
     final centavos = (_custo * (100 + m) - 1e-6).ceil();
     return (centavos / 10).ceil() / 10;
+  }
+
+  /// Sugestão menor que o preço atual e a regra "não baixar" ligada.
+  bool get _mantemAtual {
+    final s = _sugerido;
+    final a = _atual;
+    return s != null && a != null && widget.naoReduzirPreco && s < a;
+  }
+
+  /// O que o servidor vai gravar com "usar margem" (prévia do campo).
+  num? get _previsto {
+    if (_sugerido == null || _mantemAtual) return _atual;
+    return _sugerido;
   }
 
   void _usarMargem() {
     setState(() {
       _precoPelaMargem = true;
-      _preco.text = _texto(_sugerido);
+      _preco.text = _texto(_previsto);
+    });
+  }
+
+  /// Muda produto, categoria, ação ou fator: o preço automático acompanha.
+  void _recalcular(VoidCallback mudanca) {
+    setState(() {
+      mudanca();
+      if (_precoPelaMargem) _preco.text = _texto(_previsto);
     });
   }
 
@@ -580,6 +633,14 @@ class _ItemEditorState extends State<_ItemEditor> {
       setState(() => _erro = 'Escolha a categoria');
       return;
     }
+    if (_precoPelaMargem && _aguardandoFator) {
+      setState(
+        () => _erro =
+            'Informe quantas unidades vêm em cada '
+            '${widget.item.unidadeComercial} ou digite o preço de venda',
+      );
+      return;
+    }
     if (_precoPelaMargem && _margem == null) {
       setState(
         () => _erro = 'Esta categoria não tem margem: informe o preço de venda',
@@ -603,23 +664,27 @@ class _ItemEditorState extends State<_ItemEditor> {
   Widget build(BuildContext context) {
     final item = widget.item;
     final theme = Theme.of(context);
-    final fator = _decimal(_fator.text) ?? item.fatorConversao;
-    final entrada = item.quantidade * fator;
+    final entrada = item.quantidade * _fatorAtual;
     final sugerido = _sugerido;
     final margem = _margem;
-    final atual = _acao == 'VINCULAR' && _produtoId == item.produtoId
-        ? item.precoAtual
-        : null;
-    // Com a margem, o campo mostra a prévia; o valor final vem do servidor.
-    if (_precoPelaMargem && sugerido != null) {
-      final texto = _texto(sugerido);
-      if (_preco.text != texto && atual == null) _preco.text = texto;
-    }
-    final ajuda = [
-      'Custo: ${_reais(_custo)} por ${item.unidadeMedida}',
-      if (margem != null) 'margem ${_qtd(margem)}% → ${_reais(sugerido ?? 0)}',
-      if (atual != null) 'preço atual ${_reais(atual)}',
-    ].join(' · ');
+    final atual = _atual;
+    final ajuda = _aguardandoFator
+        ? [
+            'Custo: ${_reais(_custo)} por ${item.unidadeComercial}',
+            if (margem != null)
+              'informe as unidades por ${item.unidadeComercial} para '
+                  'calcular pela margem',
+            if (atual != null) 'preço atual ${_reais(atual)}',
+          ].join(' · ')
+        : [
+            'Custo: ${_reais(_custo)} por ${item.unidadeMedida}',
+            if (margem != null && sugerido != null)
+              'margem ${_qtd(margem)}% → ${_reais(sugerido)}',
+            if (atual != null)
+              _mantemAtual
+                  ? 'mantém o preço atual ${_reais(atual)} (não baixar)'
+                  : 'preço atual ${_reais(atual)}',
+          ].join(' · ');
     return Padding(
       padding: EdgeInsets.only(
         left: AppSpacing.lg,
@@ -644,6 +709,27 @@ class _ItemEditorState extends State<_ItemEditor> {
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
+            if (item.lotes.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.md),
+              for (final lote in item.lotes)
+                Text(
+                  [
+                    'Lote ${lote.numeroLote}',
+                    if (lote.quantidade != null)
+                      lote.quantidadeEntrada != null &&
+                              lote.quantidadeEntrada != lote.quantidade
+                          ? '${_qtd(lote.quantidade!)} ${item.unidadeComercial}'
+                                ' (${_qtd(lote.quantidadeEntrada!)} ${item.unidadeMedida})'
+                          : '${_qtd(lote.quantidade!)} ${item.unidadeComercial}',
+                    if (lote.dataFabricacao != null)
+                      'fabricação ${_dataBr(lote.dataFabricacao!)}',
+                    if (lote.dataValidade != null)
+                      'validade ${_dataBr(lote.dataValidade!)}',
+                  ].join(' · '),
+                  key: ValueKey('nfe-lote-${lote.numeroLote}'),
+                  style: theme.textTheme.bodySmall,
+                ),
+            ],
             const SizedBox(height: AppSpacing.lg),
             SegmentedButton<String>(
               segments: const [
@@ -659,10 +745,15 @@ class _ItemEditorState extends State<_ItemEditor> {
                 ),
               ],
               selected: {_acao},
-              onSelectionChanged: (value) => setState(() {
+              onSelectionChanged: (value) => _recalcular(() {
                 _acao = value.first;
                 _precoPelaMargem = true;
-                _preco.clear();
+                // Produto novo herda a categoria do produto que estava
+                // vinculado (ou a sugerida pelo NCM).
+                if (_acao == 'CRIAR') {
+                  _categoriaId ??=
+                      _produto?.categoriaId ?? widget.item.categoriaId;
+                }
               }),
             ),
             const SizedBox(height: AppSpacing.lg),
@@ -673,10 +764,9 @@ class _ItemEditorState extends State<_ItemEditor> {
                 enableFilter: true,
                 requestFocusOnTap: true,
                 label: const Text('Produto'),
-                onSelected: (value) => setState(() {
+                onSelected: (value) => _recalcular(() {
                   _produtoId = value;
                   _precoPelaMargem = true;
-                  _preco.clear();
                 }),
                 dropdownMenuEntries: [
                   for (final produto in widget.catalogo)
@@ -698,7 +788,7 @@ class _ItemEditorState extends State<_ItemEditor> {
                 initialSelection: _categoriaId,
                 expandedInsets: EdgeInsets.zero,
                 label: const Text('Categoria'),
-                onSelected: (value) => setState(() => _categoriaId = value),
+                onSelected: (value) => _recalcular(() => _categoriaId = value),
                 dropdownMenuEntries: [
                   for (final c in widget.categorias)
                     DropdownMenuEntry(
@@ -739,12 +829,14 @@ class _ItemEditorState extends State<_ItemEditor> {
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              onChanged: (_) => setState(() {}),
+              onChanged: (_) => _recalcular(() => _fatorDigitado = true),
               decoration: InputDecoration(
                 labelText: 'Unidades por ${item.unidadeComercial}',
                 helperText:
                     '${_qtd(item.quantidade)} ${item.unidadeComercial} na nota → '
-                    'entram ${_qtd(entrada)} ${item.unidadeMedida} no estoque',
+                    'entram ${_qtd(entrada)} ${item.unidadeMedida} no estoque'
+                    '${item.fatorLembrado && !_fatorDigitado ? ' · como na última nota deste fornecedor' : ''}',
+                helperMaxLines: 2,
               ),
             ),
             if (_erro != null) ...[
@@ -768,6 +860,21 @@ class _ItemEditorState extends State<_ItemEditor> {
       ),
     );
   }
+}
+
+String _dataBr(DateTime d) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(d.day)}/${two(d.month)}/${d.year}';
+}
+
+/// "Lote L1 · validade 01/04/2027" ou "2 lotes · validade a partir de ...".
+String? _resumoLotes(List<LoteNotaFiscal> lotes) {
+  if (lotes.isEmpty) return null;
+  final validade = lotes.first.dataValidade;
+  final quando = validade == null ? '' : ' · validade ${_dataBr(validade)}';
+  if (lotes.length == 1) return 'Lote ${lotes.first.numeroLote}$quando';
+  return '${lotes.length} lotes'
+      '${validade == null ? '' : ' · validade a partir de ${_dataBr(validade)}'}';
 }
 
 String _reais(num valor) =>
