@@ -31,7 +31,10 @@ void main() {
       sessionStorage: storage,
       httpClient: MockClient(
         (_) async => http.Response(
-          jsonEncode({'token': token, 'user': {'nome': 'Ana'}}),
+          jsonEncode({
+            'token': token,
+            'user': {'nome': 'Ana'},
+          }),
           200,
         ),
       ),
