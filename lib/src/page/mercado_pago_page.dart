@@ -1,3 +1,4 @@
+import 'package:app_24por7/core/formatters/error_message.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -23,7 +24,8 @@ class MercadoPagoPage extends StatefulWidget {
   State<MercadoPagoPage> createState() => _MercadoPagoPageState();
 }
 
-class _MercadoPagoPageState extends State<MercadoPagoPage> {
+class _MercadoPagoPageState extends State<MercadoPagoPage>
+    with WidgetsBindingObserver {
   late final MercadoPagoRepository _repository =
       widget.repository ?? MercadoPagoRepository();
   late final OperationalRepository _operationalRepository =
@@ -35,10 +37,47 @@ class _MercadoPagoPageState extends State<MercadoPagoPage> {
   bool _working = false;
   String? _error;
 
+  /// Ligado ao abrir a autorização no navegador: ao voltar ao app, atualiza.
+  bool _aguardandoOauth = false;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !_aguardandoOauth) return;
+    _aguardandoOauth = false;
+    _voltouDoMercadoPago();
+  }
+
+  Future<void> _voltouDoMercadoPago() async {
+    await _load();
+    if (!mounted || _setup == null) return;
+    String? falha;
+    try {
+      falha = await _repository.resultadoOauth();
+    } catch (_) {
+      // Sem o resultado, a tela atualizada já mostra se a conta vinculou.
+    }
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    if (falha != null) {
+      messenger.showSnackBar(SnackBar(content: Text(falha)));
+    } else if (_setup!.contaVinculada) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Conta Mercado Pago vinculada.')),
+      );
+    }
   }
 
   Future<void> _load() async {
@@ -59,7 +98,7 @@ class _MercadoPagoPageState extends State<MercadoPagoPage> {
         _points = points;
       });
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) setState(() => _error = errorMessage(error));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -71,19 +110,12 @@ class _MercadoPagoPageState extends State<MercadoPagoPage> {
       final uri = await _repository.oauthUrl();
       final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!opened) throw Exception('Não foi possível abrir o Mercado Pago');
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Conclua a autorização no navegador e atualize esta tela.',
-          ),
-        ),
-      );
+      _aguardandoOauth = true;
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(error.toString())));
+        ).showSnackBar(SnackBar(content: Text(errorMessage(error))));
       }
     } finally {
       if (mounted) setState(() => _working = false);
@@ -128,7 +160,7 @@ class _MercadoPagoPageState extends State<MercadoPagoPage> {
                         (point) => DropdownMenuItem(
                           value: point.id,
                           child: Text(
-                            point.externalPosId ?? point.posId ?? point.id,
+                            point.label,
                           ),
                         ),
                       )
@@ -165,7 +197,7 @@ class _MercadoPagoPageState extends State<MercadoPagoPage> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(error.toString())));
+        ).showSnackBar(SnackBar(content: Text(errorMessage(error))));
       }
     } finally {
       if (mounted) setState(() => _working = false);
@@ -228,7 +260,7 @@ class _MercadoPagoPageState extends State<MercadoPagoPage> {
             icon: Icons.account_balance_wallet_outlined,
             title: 'Vincule a conta para habilitar pagamentos',
             message:
-                'Você será levado ao Mercado Pago para autorizar. Depois, volte e atualize esta tela.',
+                'Você será levado ao Mercado Pago para autorizar. Ao voltar, esta tela se atualiza sozinha.',
             action: FilledButton(
               onPressed: _working ? null : _oauth,
               child: const Text('Vincular conta'),
@@ -271,7 +303,7 @@ class _MercadoPagoPageState extends State<MercadoPagoPage> {
           else if (mobile)
             for (final point in _points)
               AppListRow(
-                title: point.externalPosId ?? point.posId ?? point.id,
+                title: point.label,
                 meta: point.vinculado
                     ? 'Terminal ${_terminalName(point.terminalInternoId)}'
                     : 'Sem Terminal',
@@ -292,7 +324,7 @@ class _MercadoPagoPageState extends State<MercadoPagoPage> {
                     cells: [
                       DataCell(
                         Text(
-                          point.externalPosId ?? point.posId ?? point.id,
+                          point.label,
                           style: theme.textTheme.titleSmall,
                         ),
                       ),

@@ -1,6 +1,8 @@
+import 'package:app_24por7/core/formatters/error_message.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/widgets/app_form_dialog.dart';
 import '../../core/widgets/app_refresh.dart';
 import '../../core/formatters/app_formatters.dart';
 import '../../core/theme/app_tokens.dart';
@@ -80,7 +82,7 @@ class _AdminSaleDetailPageState extends State<AdminSaleDetailPage> {
       final sale = await _repository.saleDetail(widget.orderId);
       if (mounted) setState(() => _sale = sale);
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) setState(() => _error = errorMessage(error));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -93,7 +95,7 @@ class _AdminSaleDetailPageState extends State<AdminSaleDetailPage> {
   }
 
   Future<void> _sendReceipt() async {
-    final phone = await showDialog<String>(
+    final phone = await showAppForm<String>(
       context: context,
       builder: (_) => const _SendReceiptDialog(),
     );
@@ -111,7 +113,7 @@ class _AdminSaleDetailPageState extends State<AdminSaleDetailPage> {
             : 'Comprovante enviado.',
       );
     } catch (error) {
-      if (mounted) _snack(error.toString());
+      if (mounted) _snack(errorMessage(error));
     } finally {
       if (mounted) setState(() => _working = false);
     }
@@ -156,7 +158,7 @@ class _AdminSaleDetailPageState extends State<AdminSaleDetailPage> {
       );
       await _load();
     } catch (error) {
-      if (mounted) _snack(error.toString());
+      if (mounted) _snack(errorMessage(error));
     } finally {
       if (mounted) setState(() => _working = false);
     }
@@ -514,9 +516,7 @@ class _SendReceiptDialogState extends State<_SendReceiptDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      // Rola o conteúdo quando o teclado reduz o espaço disponível.
-      scrollable: true,
+    return AppFormDialog(
       title: const Text('Enviar comprovante'),
       content: Form(
         key: _form,

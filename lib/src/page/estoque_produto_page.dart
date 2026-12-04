@@ -1,3 +1,4 @@
+import 'package:app_24por7/core/formatters/error_message.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/widgets/app_refresh.dart';
@@ -7,6 +8,7 @@ import '../../core/widgets/app_content.dart';
 import '../../core/widgets/async_state.dart';
 import '../../core/widgets/status_badge.dart';
 import '../model/decimal_value.dart';
+import '../model/admin_history.dart';
 import '../model/estoque.dart';
 import '../model/estoque_repository.dart';
 import '../model/produto.dart';
@@ -38,6 +40,8 @@ class EstoqueProdutoPage extends StatefulWidget {
 
 class _EstoqueProdutoPageState extends State<EstoqueProdutoPage> {
   static const _centralNome = 'Estoque central';
+  // Movimentações mais recentes trazidas de cada local.
+  static const _historicoPorLocal = 50;
 
   late final EstoqueRepository _repository;
   late EstoqueCentral? _central = widget.central;
@@ -46,6 +50,8 @@ class _EstoqueProdutoPageState extends State<EstoqueProdutoPage> {
   String? _condosErro;
   List<(MovimentoEstoque, String)>? _historico;
   String? _historicoErro;
+  // Algum local tem mais movimentações do que as trazidas.
+  bool _historicoCortado = false;
   bool _loading = true;
 
   @override
@@ -59,12 +65,19 @@ class _EstoqueProdutoPageState extends State<EstoqueProdutoPage> {
     setState(() => _loading = true);
     final id = widget.produtoId;
     final condosFuture = _repository.saldosNosCondominios(id);
-    final centralMovsFuture = _repository.movimentos();
+    // Só as movimentações deste produto, as mais recentes de cada local.
+    Future<AdminPage<MovimentoEstoque>> trilha([String? condominioId]) =>
+        _repository.movimentosPagina(
+          condominioId: condominioId,
+          produtoId: id,
+          size: _historicoPorLocal,
+        );
+    final centralMovsFuture = trilha();
     // Os erros são tratados abaixo, quando cada future é aguardado.
     condosFuture.ignore();
     centralMovsFuture.ignore();
 
-    final produto = (await _repository.catalogo())[id];
+    final produto = await _repository.produto(id);
     EstoqueCentral? central = _central;
     try {
       central = await _repository.centralDoProduto(
@@ -80,26 +93,30 @@ class _EstoqueProdutoPageState extends State<EstoqueProdutoPage> {
     try {
       condos = (await condosFuture).where((c) => c.associado).toList();
     } catch (e) {
-      condosErro = e.toString();
+      condosErro = errorMessage(e);
     }
 
     List<(MovimentoEstoque, String)>? historico;
     String? historicoErro;
+    var cortado = false;
     try {
-      // A API lista a trilha por local; o filtro por produto é feito aqui.
+      // A API lista a trilha por local, já filtrada pelo produto.
       final porCondominio = await Future.wait([
         for (final c in condos ?? const <ProdutoCondominioDisponibilidade>[])
-          _repository.movimentos(condominioId: c.condominioId),
+          trilha(c.condominioId),
       ]);
+      final central = await centralMovsFuture;
+      cortado = [
+        central,
+        ...porCondominio,
+      ].any((p) => p.totalElements > p.items.length);
       historico = [
-        for (final m in await centralMovsFuture)
-          if (m.produtoId == id) (m, _centralNome),
-        for (final (i, movimentos) in porCondominio.indexed)
-          for (final m in movimentos)
-            if (m.produtoId == id) (m, condos![i].condominioNome),
+        for (final m in central.items) (m, _centralNome),
+        for (final (i, pagina) in porCondominio.indexed)
+          for (final m in pagina.items) (m, condos![i].condominioNome),
       ]..sort((a, b) => b.$1.createdAt.compareTo(a.$1.createdAt));
     } catch (e) {
-      historicoErro = e.toString();
+      historicoErro = errorMessage(e);
     }
 
     if (!mounted) return;
@@ -110,6 +127,7 @@ class _EstoqueProdutoPageState extends State<EstoqueProdutoPage> {
       _condosErro = condosErro;
       _historico = historico;
       _historicoErro = historicoErro;
+      _historicoCortado = cortado;
       _loading = false;
     });
   }
@@ -346,8 +364,21 @@ class _EstoqueProdutoPageState extends State<EstoqueProdutoPage> {
         message: 'Entradas, transferências, vendas e ajustes aparecem aqui.',
       );
     }
+    final aviso = _historicoCortado
+        ? Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.md),
+            child: Text(
+              'Mostrando as $_historicoPorLocal movimentações mais recentes de '
+              'cada local. A trilha completa fica na aba Histórico do Estoque.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          )
+        : null;
     if (AppBreakpoints.isMobile(context)) {
       return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (final (m, local) in historico)
             AppListRow(
@@ -357,10 +388,11 @@ class _EstoqueProdutoPageState extends State<EstoqueProdutoPage> {
                   '${m.motivo ?? 'Sem motivo'}',
               trailing: MovimentoQuantidade(m.quantidade.friendly, m),
             ),
+          ?aviso,
         ],
       );
     }
-    return AppTable(
+    final tabela = AppTable(
       columns: const [
         DataColumn(label: Text('Data e hora')),
         DataColumn(label: Text('Local')),
@@ -389,6 +421,11 @@ class _EstoqueProdutoPageState extends State<EstoqueProdutoPage> {
             ],
           ),
       ],
+    );
+    if (aviso == null) return tabela;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [tabela, aviso],
     );
   }
 }

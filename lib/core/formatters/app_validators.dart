@@ -43,6 +43,69 @@ abstract final class AppValidators {
     return digitos.length == quantidade ? null : mensagem;
   };
 
+  /// CPF com dígitos verificadores corretos, aceitando a máscara.
+  static FormFieldValidator<String> cpf({
+    bool opcional = false,
+    String vazio = 'Informe o CPF',
+  }) => (value) {
+    final digitos = (value ?? '').replaceAll(RegExp(r'\D'), '');
+    if (digitos.isEmpty) return opcional ? null : vazio;
+    if (digitos.length != 11) return 'O CPF tem 11 números';
+    return cpfValido(digitos) ? null : 'CPF inválido. Confira os números';
+  };
+
+  /// CNPJ com dígitos verificadores corretos, aceitando a máscara.
+  static FormFieldValidator<String> cnpj({
+    bool opcional = false,
+    String vazio = 'Informe o CNPJ',
+  }) => (value) {
+    final texto = (value ?? '')
+        .replaceAll(RegExp('[^0-9A-Za-z]'), '')
+        .toUpperCase();
+    if (texto.isEmpty) return opcional ? null : vazio;
+    if (texto.length != 14) return 'O CNPJ tem 14 números';
+    return cnpjValido(texto) ? null : 'CNPJ inválido. Confira os números';
+  };
+
+  /// Confere os dois dígitos verificadores do CPF (módulo 11).
+  static bool cpfValido(String value) {
+    final cpf = value.replaceAll(RegExp(r'\D'), '');
+    if (!RegExp(r'^\d{11}$').hasMatch(cpf)) return false;
+    if (cpf.split('').toSet().length == 1) return false;
+    int digito(int tamanho) {
+      var soma = 0;
+      for (var i = 0; i < tamanho; i++) {
+        soma += int.parse(cpf[i]) * (tamanho + 1 - i);
+      }
+      final resto = soma * 10 % 11;
+      return resto == 10 ? 0 : resto;
+    }
+
+    return digito(9) == int.parse(cpf[9]) && digito(10) == int.parse(cpf[10]);
+  }
+
+  /// Confere os dois dígitos verificadores do CNPJ (módulo 11). Já aceita o
+  /// CNPJ alfanumérico da Receita: cada caractere vale o código ASCII − 48,
+  /// o que não muda o cálculo dos CNPJs só numéricos.
+  static bool cnpjValido(String value) {
+    final cnpj = value.replaceAll(RegExp('[^0-9A-Za-z]'), '').toUpperCase();
+    if (!RegExp(r'^[0-9A-Z]{12}\d{2}$').hasMatch(cnpj)) return false;
+    if (cnpj.split('').toSet().length == 1) return false;
+    int digito(int tamanho) {
+      var soma = 0;
+      var peso = 2;
+      for (var i = tamanho - 1; i >= 0; i--) {
+        soma += (cnpj.codeUnitAt(i) - 48) * peso;
+        peso = peso == 9 ? 2 : peso + 1;
+      }
+      final resto = soma % 11;
+      return resto < 2 ? 0 : 11 - resto;
+    }
+
+    return digito(12) == int.parse(cnpj[12]) &&
+        digito(13) == int.parse(cnpj[13]);
+  }
+
   static const _ufs = {
     'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', //
     'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', //

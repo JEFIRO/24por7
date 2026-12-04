@@ -1,3 +1,4 @@
+import 'package:app_24por7/core/formatters/error_message.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_tokens.dart';
@@ -55,7 +56,7 @@ class _SugestaoProdutoPageState extends State<SugestaoProdutoPage> {
         });
       }
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) setState(() => _error = errorMessage(error));
     } finally {
       if (mounted) setState(() => _loading = false);
     }

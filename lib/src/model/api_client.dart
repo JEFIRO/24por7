@@ -1,6 +1,6 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
@@ -18,6 +18,12 @@ class ApiException implements Exception {
     this.fieldErrors = const {},
   ]);
 
+  /// Falha de rede ou do servidor (sem resposta ou 5xx): vale tentar de novo.
+  bool get isConnectionProblem => statusCode == null || statusCode! >= 500;
+
+  /// Primeira mensagem de validação do backend para [field], se houver.
+  String? fieldError(String field) => fieldErrors[field]?.firstOrNull;
+
   String get friendlyMessage => switch (code) {
     'PRODUCT_CODE_ALREADY_EXISTS' => 'Código interno já utilizado.',
     'BARCODE_ALREADY_EXISTS' =>
@@ -28,6 +34,9 @@ class ApiException implements Exception {
       'Código inválido ou expirado. Peça um novo código.',
     'PASSWORD_RESET_RATE_LIMITED' =>
       'Muitas tentativas. Aguarde alguns minutos e tente de novo.',
+    'LOGIN_RATE_LIMITED' =>
+      'Muitas tentativas. Tente novamente em alguns minutos.',
+    'USER_DISABLED' => 'Esta conta está desativada. Fale com o administrador.',
     _ when statusCode == 429 =>
       'Muitas tentativas. Aguarde alguns minutos e tente de novo.',
     'VALIDATION_ERROR' when fieldErrors.isNotEmpty =>
@@ -72,19 +81,28 @@ class ApiClient {
        );
 
   /// Ordem: --dart-define=API_URL, depois API_URL do .env, depois localhost.
-  static String _configuredBaseUrl() {
+  static String _configuredBaseUrl() =>
+      configuredBaseUrl ?? 'http://localhost:8080';
+
+  /// A API_URL informada no build ou no .env; null se nenhuma foi definida.
+  static String? get configuredBaseUrl {
     const defined = String.fromEnvironment('API_URL');
     if (defined.isNotEmpty) return defined;
     final fromEnv = dotenv.isInitialized ? dotenv.maybeGet('API_URL') : null;
     if (fromEnv != null && fromEnv.trim().isNotEmpty) return fromEnv.trim();
-    return 'http://localhost:8080';
+    return null;
   }
+
+  /// Envio e download de arquivos demoram mais que uma chamada comum,
+  /// principalmente em rede móvel.
+  static const _transferTimeout = Duration(seconds: 90);
 
   static final ApiClient instance = ApiClient();
   final http.Client _http;
   final SessionStorage _sessionStorage;
   final String baseUrl;
-  String? token = const String.fromEnvironment('API_TOKEN');
+  // Token fixo só serve para desenvolvimento: nunca entra na build de release.
+  String? token = kDebugMode ? const String.fromEnvironment('API_TOKEN') : null;
   Map<String, dynamic>? authenticatedUser;
   void Function()? onUnauthorized;
 
@@ -146,9 +164,14 @@ class ApiClient {
     }
   }
 
-  Map<String, String> get _headers => {
+  Map<String, String> get _headers => _headersFor(authenticated: true);
+
+  /// Rotas públicas (login, convite, recuperação de senha) não levam o JWT:
+  /// uma sessão aberta no navegador não pode interferir nelas.
+  Map<String, String> _headersFor({required bool authenticated}) => {
     'Content-Type': 'application/json; charset=utf-8',
-    if (token != null && token!.isNotEmpty) 'Authorization': 'Bearer $token',
+    if (authenticated && token != null && token!.isNotEmpty)
+      'Authorization': 'Bearer $token',
   };
 
   Future<void> loginAdmin(String cpf, String senha) async {
@@ -156,14 +179,18 @@ class ApiClient {
       'cpf': cpf,
       'senha': senha,
     }, authenticated: false);
-    final received = data is Map<String, dynamic>
-        ? data['token']?.toString()
-        : null;
+    await startSession(data);
+  }
+
+  /// Abre a sessão a partir de um `AuthResponse` (`{token, user}`), do login
+  /// ou do aceite de convite, substituindo a sessão anterior.
+  Future<void> startSession(Object? data) async {
+    final received = data is Map ? data['token']?.toString() : null;
     if (received == null || received.isEmpty) {
       throw const ApiException('O servidor não retornou um token de acesso');
     }
     token = received;
-    authenticatedUser = data['user'] is Map
+    authenticatedUser = (data as Map)['user'] is Map
         ? Map<String, dynamic>.from(data['user'] as Map)
         : null;
     await _persistSession();
@@ -239,9 +266,7 @@ class ApiClient {
       );
     }
     try {
-      final streamed = await _http
-          .send(request)
-          .timeout(const Duration(seconds: 20));
+      final streamed = await _http.send(request).timeout(_transferTimeout);
       final response = await http.Response.fromStream(streamed);
       return _decode(response);
     } catch (error) {
@@ -280,9 +305,7 @@ class ApiClient {
       );
     }
     try {
-      final streamed = await _http
-          .send(request)
-          .timeout(const Duration(seconds: 20));
+      final streamed = await _http.send(request).timeout(_transferTimeout);
       return _decode(await http.Response.fromStream(streamed));
     } catch (error) {
       if (error is ApiException) rethrow;
@@ -300,7 +323,7 @@ class ApiClient {
             Uri.parse('$baseUrl$path'),
             headers: {'Authorization': 'Bearer $token'},
           )
-          .timeout(const Duration(seconds: 20));
+          .timeout(_transferTimeout);
       if (response.statusCode < 200 || response.statusCode >= 300) {
         _decode(response);
       }
@@ -329,7 +352,8 @@ class ApiClient {
     );
     late http.Response response;
     try {
-      final request = http.Request(method, uri)..headers.addAll(_headers);
+      final request = http.Request(method, uri)
+        ..headers.addAll(_headersFor(authenticated: authenticated));
       if (body != null) request.body = jsonEncode(body);
       response = await _http
           .send(request)
@@ -338,10 +362,10 @@ class ApiClient {
     } catch (_) {
       throw const ApiException('Não foi possível conectar ao servidor');
     }
-    return _decode(response);
+    return _decode(response, authenticated: authenticated);
   }
 
-  dynamic _decode(http.Response response) {
+  dynamic _decode(http.Response response, {bool authenticated = true}) {
     dynamic decoded;
     if (response.body.isNotEmpty) {
       try {
@@ -351,7 +375,14 @@ class ApiClient {
       }
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      if (response.statusCode == 401 && isAuthenticated) {
+      final code = decoded is Map ? decoded['code']?.toString() : null;
+      // Sessão encerrada pelo servidor: token vencido/revogado (401) ou
+      // acesso desativado por um administrador (403 USER_DISABLED). Rotas
+      // públicas respondem 401 por senha errada e não mexem na sessão.
+      final sessionEnded =
+          response.statusCode == 401 ||
+          (response.statusCode == 403 && code == 'USER_DISABLED');
+      if (authenticated && sessionEnded && (token?.isNotEmpty ?? false)) {
         clearSession();
         onUnauthorized?.call();
       }
@@ -367,12 +398,7 @@ class ApiClient {
               : [entry.value.toString()];
         }
       }
-      throw ApiException(
-        message,
-        response.statusCode,
-        decoded is Map ? decoded['code']?.toString() : null,
-        fields,
-      );
+      throw ApiException(message, response.statusCode, code, fields);
     }
     return decoded;
   }

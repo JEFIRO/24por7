@@ -10,6 +10,7 @@ import '../../src/page/onboarding_page.dart';
 import '../../src/page/welcome_page.dart';
 import 'welcome_state.dart';
 import '../../src/page/cadastra_produto.dart';
+import '../../src/page/convite_equipe_page.dart';
 import '../../src/page/terminal_telemetry_detail_page.dart';
 import '../../src/model/produto_repository.dart';
 
@@ -30,10 +31,13 @@ abstract final class AppRoutes {
   static const estoque = '/estoque';
   static const mercadoPago = '/mercado-pago';
   static const appCliente = '/app-cliente';
+  static const linkEntrada = '/app-cliente/link-entrada';
   static const vendas = '/vendas';
   static const pagamentos = '/pagamentos';
   static const alertas = '/alertas';
   static const configuracoes = '/configuracoes';
+  static const equipe = '/equipe';
+  static const conviteEquipe = '/convite-equipe';
   static const more = '/mais';
 
   static const shellRoutes = <String>{
@@ -49,7 +53,9 @@ abstract final class AppRoutes {
     estoque,
     mercadoPago,
     appCliente,
+    linkEntrada,
     configuracoes,
+    equipe,
     vendas,
     pagamentos,
     alertas,
@@ -58,6 +64,18 @@ abstract final class AppRoutes {
 
   static Route<dynamic> onGenerateRoute(RouteSettings settings) {
     final route = settings.name ?? dashboard;
+    // Pública: quem recebeu o convite ainda não tem sessão. O token chega na
+    // query (`/convite-equipe?token=...`) e a tela tira ele da URL.
+    final uri = Uri.tryParse(route);
+    if (uri?.path == conviteEquipe) {
+      return MaterialPageRoute<void>(
+        settings: const RouteSettings(name: conviteEquipe),
+        builder: (_) => ConviteEquipePage(
+          token: uri!.queryParameters['token'] ?? '',
+          limparUrl: true,
+        ),
+      );
+    }
     if (route == onboarding) {
       return MaterialPageRoute<void>(
         settings: settings,

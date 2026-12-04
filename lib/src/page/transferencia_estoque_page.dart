@@ -1,3 +1,4 @@
+import 'package:app_24por7/core/formatters/error_message.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -103,7 +104,7 @@ class _TransferenciaEstoquePageState extends State<TransferenciaEstoquePage> {
                     }
                     if (s.hasError) {
                       return AppErrorState(
-                        message: s.error.toString(),
+                        message: errorMessage(s.error),
                         onRetry: load,
                       );
                     }
@@ -285,7 +286,7 @@ class _TransferenciaFormPageState extends State<TransferenciaFormPage> {
           ? inicial
           : (condos.isEmpty ? null : condos.first.id);
     } catch (e) {
-      error = e.toString();
+      error = errorMessage(e);
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -491,21 +492,24 @@ class _TransferenciaFormPageState extends State<TransferenciaFormPage> {
               ),
               IconButton(
                 tooltip: 'Remover ${e.produto}',
-                visualDensity: VisualDensity.compact,
                 onPressed: () => _toggle(e),
                 icon: const Icon(Icons.close),
               ),
             ],
           ),
           const SizedBox(height: AppSpacing.xs),
-          Row(
+          // No celular estreito o seletor de quantidade desce para a linha de
+          // baixo em vez de espremer o texto: os botões mantêm 48 dp.
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpacing.md,
+            runSpacing: AppSpacing.sm,
             children: [
-              Expanded(
-                child: Text(
-                  'Disponível: ${_qty(e.quantidade, e.unidadeMedida)}',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+              Text(
+                'Disponível: ${_qty(e.quantidade, e.unidadeMedida)}',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
               _QuantidadeStepper(
@@ -613,7 +617,7 @@ class _TransferenciaFormPageState extends State<TransferenciaFormPage> {
       await widget.repository.confirmar(draft.id);
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
-      _message(e.toString());
+      _message(errorMessage(e));
     } finally {
       if (mounted) setState(() => saving = false);
     }
@@ -698,15 +702,15 @@ class _QuantidadeStepper extends StatelessWidget {
       children: [
         IconButton.outlined(
           tooltip: 'Diminuir',
-          visualDensity: VisualDensity.compact,
           onPressed: atual == null || atual <= BigInt.zero
               ? null
               : () => _somar(-_um),
           icon: const Icon(Icons.remove, size: 18),
         ),
-        const SizedBox(width: AppSpacing.xs),
+        const SizedBox(width: AppSpacing.sm),
         SizedBox(
-          width: 72,
+          // Cresce com a fonte do sistema para "1.000,5" não cortar.
+          width: MediaQuery.textScalerOf(context).scale(88),
           child: TextFormField(
             controller: controller,
             textAlign: TextAlign.center,
@@ -717,7 +721,7 @@ class _QuantidadeStepper extends StatelessWidget {
             onChanged: (_) => onChanged(),
             decoration: InputDecoration(
               // A mensagem aparece abaixo da linha inteira, não no campo
-              // de 72 px.
+              // estreito.
               errorStyle: const TextStyle(fontSize: 0, height: 0),
               errorBorder: border.copyWith(
                 borderSide: BorderSide(color: theme.colorScheme.error),
@@ -747,10 +751,9 @@ class _QuantidadeStepper extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(width: AppSpacing.xs),
+        const SizedBox(width: AppSpacing.sm),
         IconButton.outlined(
           tooltip: 'Aumentar',
-          visualDensity: VisualDensity.compact,
           onPressed: atual == null || atual >= max.scaledInteger
               ? null
               : () => _somar(_um),
@@ -834,7 +837,9 @@ class _ProdutoPickerState extends State<_ProdutoPicker> {
         _totalPages = result.totalPages;
       });
     } catch (e) {
-      if (mounted && request == _request) setState(() => error = e.toString());
+      if (mounted && request == _request) {
+        setState(() => error = errorMessage(e));
+      }
     } finally {
       if (mounted && request == _request) setState(() => loading = false);
     }
@@ -1000,7 +1005,7 @@ class _TransferenciaDetailPageState extends State<TransferenciaDetailPage> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(e.toString())));
+        ).showSnackBar(SnackBar(content: Text(errorMessage(e))));
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -1015,7 +1020,7 @@ class _TransferenciaDetailPageState extends State<TransferenciaDetailPage> {
       builder: (context, s) {
         if (!s.hasData) {
           return s.hasError
-              ? AppErrorState(message: s.error.toString(), onRetry: load)
+              ? AppErrorState(message: errorMessage(s.error), onRetry: load)
               : const AppLoadingState(
                   label: 'Carregando transferência…',
                   layout: AppSkeletonLayout.detail,

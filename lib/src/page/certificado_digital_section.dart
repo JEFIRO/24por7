@@ -1,6 +1,8 @@
+import 'package:app_24por7/core/formatters/error_message.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/widgets/app_form_dialog.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/app_content.dart';
 import '../../core/widgets/app_feedback.dart';
@@ -62,7 +64,7 @@ class _CertificadoDigitalSectionState extends State<CertificadoDigitalSection> {
   }
 
   static String _message(Object error) =>
-      error is ApiException ? error.friendlyMessage : error.toString();
+      error is ApiException ? error.friendlyMessage : errorMessage(error);
 
   Future<void> _enviar() async {
     final messenger = ScaffoldMessenger.of(context);
@@ -70,11 +72,11 @@ class _CertificadoDigitalSectionState extends State<CertificadoDigitalSection> {
     try {
       picked = await widget.pickFile();
     } catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(error.toString())));
+      messenger.showSnackBar(SnackBar(content: Text(errorMessage(error))));
       return;
     }
     if (picked == null || !mounted) return;
-    final senha = await showDialog<String>(
+    final senha = await showAppForm<String>(
       context: context,
       builder: (_) => _SenhaDialog(arquivo: picked!.name),
     );
@@ -274,7 +276,7 @@ class _SenhaDialogState extends State<_SenhaDialog> {
   void _ok() => Navigator.pop(context, _senha.text);
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => AppFormDialog(
     title: const Text('Senha do certificado'),
     content: Column(
       mainAxisSize: MainAxisSize.min,

@@ -1,3 +1,4 @@
+import 'package:app_24por7/core/formatters/error_message.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -7,15 +8,24 @@ import '../../core/formatters/text_input_formatters.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/app_content.dart';
 import '../../core/widgets/status_badge.dart';
+import '../model/cep_service.dart';
 import '../model/operational_repository.dart';
 
 /// Cadastro e edição de condomínio em tela cheia. Devolve true ao salvar.
 /// Os limites dos campos seguem `CondominioRequest` e `EnderecoDTO` do back.
 class CondominioFormPage extends StatefulWidget {
-  const CondominioFormPage({super.key, required this.repository, this.current});
+  const CondominioFormPage({
+    super.key,
+    required this.repository,
+    this.current,
+    this.cepService,
+  });
 
   final OperationalRepository repository;
   final CondominioAdmin? current;
+
+  /// Busca do endereço pelo CEP. Padrão: ViaCEP com BrasilAPI de reserva.
+  final CepService? cepService;
 
   @override
   State<CondominioFormPage> createState() => _CondominioFormPageState();
@@ -47,6 +57,19 @@ class _CondominioFormPageState extends State<CondominioFormPage> {
     text: widget.current?.endereco?.estado?.toUpperCase(),
   );
 
+  late final _cepLookup = CepLookupController(
+    cep: _cep,
+    logradouro: _rua,
+    bairro: _bairro,
+    cidade: _cidade,
+    uf: _uf,
+    service: widget.cepService,
+  )..addListener(_onCepStatus);
+
+  void _onCepStatus() {
+    if (mounted) setState(() {});
+  }
+
   bool _saving = false;
   String? _error;
 
@@ -54,6 +77,9 @@ class _CondominioFormPageState extends State<CondominioFormPage> {
 
   @override
   void dispose() {
+    _cepLookup
+      ..removeListener(_onCepStatus)
+      ..dispose();
     for (final c in [
       _nome,
       _cnpj,
@@ -94,7 +120,7 @@ class _CondominioFormPageState extends State<CondominioFormPage> {
       );
       if (mounted) Navigator.pop(context, true);
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) setState(() => _error = errorMessage(error));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -182,11 +208,7 @@ class _CondominioFormPageState extends State<CondominioFormPage> {
                           labelText: 'CNPJ (opcional)',
                           hintText: '00.000.000/0000-00',
                         ),
-                        validator: AppValidators.digitos(
-                          14,
-                          'O CNPJ tem 14 números',
-                          opcional: true,
-                        ),
+                        validator: AppValidators.cnpj(opcional: true),
                       ),
                       const SizedBox(height: AppSpacing.section),
                       const AppSectionTitle(
@@ -200,15 +222,25 @@ class _CondominioFormPageState extends State<CondominioFormPage> {
                           keyboardType: TextInputType.number,
                           textInputAction: TextInputAction.next,
                           inputFormatters: const [MaskInputFormatter.cep],
-                          decoration: const InputDecoration(
+                          autovalidateMode: AutovalidateMode.onUserInteraction,
+                          decoration: InputDecoration(
                             labelText: 'CEP',
                             hintText: '00000-000',
+                            helperText: _cepLookup.helper,
+                            helperMaxLines: 2,
+                            suffixIcon: _cepLookup.buscando
+                                ? const Padding(
+                                    padding: EdgeInsets.all(AppSpacing.md),
+                                    child: SizedBox.square(
+                                      dimension: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    ),
+                                  )
+                                : null,
                           ),
-                          validator: AppValidators.digitos(
-                            8,
-                            'O CEP tem 8 números',
-                            vazio: 'Informe o CEP',
-                          ),
+                          validator: _cepLookup.validator,
                         ),
                         TextFormField(
                           controller: _numero,
@@ -248,9 +280,11 @@ class _CondominioFormPageState extends State<CondominioFormPage> {
                           max: 100,
                           obrigatorio: 'Informe a cidade',
                           padding: false,
+                          readOnly: _cepLookup.enderecoConfirmado,
                         ),
                         TextFormField(
                           controller: _uf,
+                          readOnly: _cepLookup.enderecoConfirmado,
                           textCapitalization: TextCapitalization.characters,
                           textInputAction: TextInputAction.done,
                           inputFormatters: [
@@ -304,9 +338,11 @@ class _CondominioFormPageState extends State<CondominioFormPage> {
     required int max,
     String? obrigatorio,
     bool padding = true,
+    bool readOnly = false,
   }) {
     final field = TextFormField(
       controller: controller,
+      readOnly: readOnly,
       maxLength: max,
       textCapitalization: TextCapitalization.words,
       textInputAction: TextInputAction.next,

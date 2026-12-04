@@ -55,6 +55,18 @@ class ProdutoRepository {
     return (await listarPagina(page: page, size: size)).items;
   }
 
+  /// Catálogo inteiro, página por página. Para seletores que precisam
+  /// enxergar todos os produtos (a primeira página sozinha corta em 100).
+  Future<List<Produto>> listarTodos({int size = 100}) async {
+    final items = <Produto>[];
+    for (var page = 0; ; page++) {
+      final result = await listarPagina(page: page, size: size);
+      items.addAll(result.items);
+      if (result.items.isEmpty || page + 1 >= result.totalPages) break;
+    }
+    return items;
+  }
+
   Future<ProdutoPage> listarPagina({int page = 0, int size = 25}) async {
     final response = await client.get(
       '/produtos',

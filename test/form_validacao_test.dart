@@ -74,6 +74,28 @@ void main() {
       );
     });
 
+    test('CPF confere os dígitos verificadores', () {
+      final cpf = AppValidators.cpf();
+      expect(cpf(''), 'Informe o CPF');
+      expect(AppValidators.cpf(opcional: true)(''), isNull);
+      expect(cpf('123.456'), 'O CPF tem 11 números');
+      expect(cpf('529.982.247-25'), isNull);
+      expect(cpf('52998224724'), 'CPF inválido. Confira os números');
+      expect(cpf('111.111.111-11'), 'CPF inválido. Confira os números');
+    });
+
+    test('CNPJ confere os dígitos verificadores, inclusive o alfanumérico', () {
+      final cnpj = AppValidators.cnpj();
+      expect(cnpj(''), 'Informe o CNPJ');
+      expect(AppValidators.cnpj(opcional: true)(''), isNull);
+      expect(cnpj('11.222.333/0001'), 'O CNPJ tem 14 números');
+      expect(cnpj('11.222.333/0001-81'), isNull);
+      expect(cnpj('12345678000199'), 'CNPJ inválido. Confira os números');
+      expect(cnpj('00000000000000'), 'CNPJ inválido. Confira os números');
+      // Exemplo da Receita Federal para o CNPJ alfanumérico.
+      expect(AppValidators.cnpjValido('12.ABC.345/01DE-35'), isTrue);
+    });
+
     test('chave da NF-e exige 44 dígitos', () {
       expect(AppValidators.chaveNfe(''), 'Informe a chave de acesso');
       expect(AppValidators.chaveNfe('1234'), contains('faltam 40'));

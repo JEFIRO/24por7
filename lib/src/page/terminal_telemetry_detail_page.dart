@@ -1,8 +1,10 @@
+import 'package:app_24por7/core/formatters/error_message.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../core/widgets/app_polling.dart';
 import '../../core/widgets/app_refresh.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/app_content.dart';
@@ -33,7 +35,7 @@ class _TerminalTelemetryDetailPageState
   TerminalTelemetry? _terminal;
   List<TelemetryHistoryPoint> _history = const [];
   List<TelemetryAlert> _alerts = const [];
-  Timer? _polling;
+  AppPolling? _polling;
   String _period = '1h';
   bool _loading = true;
   bool _historyLoading = true;
@@ -43,15 +45,16 @@ class _TerminalTelemetryDetailPageState
   void initState() {
     super.initState();
     _load();
-    _polling = Timer.periodic(
-      const Duration(seconds: 20),
-      (_) => _load(silent: true),
+    // Pausa em segundo plano; ao voltar, atualiza na hora.
+    _polling = AppPolling(
+      interval: const Duration(seconds: 20),
+      onTick: () => _load(silent: true),
     );
   }
 
   @override
   void dispose() {
-    _polling?.cancel();
+    _polling?.dispose();
     super.dispose();
   }
 
@@ -78,7 +81,7 @@ class _TerminalTelemetryDetailPageState
       }
     } catch (error) {
       if (mounted && (!silent || _terminal == null)) {
-        setState(() => _error = error.toString());
+        setState(() => _error = errorMessage(error));
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -599,7 +602,7 @@ class _Chart extends StatelessWidget {
             Text(
               available.isEmpty
                   ? '—'
-                  : '${available.last.toStringAsFixed(1)}$unit',
+                  : '${available.last.toStringAsFixed(1).replaceAll('.', ',')}$unit',
               style: theme.textTheme.bodyMedium?.copyWith(
                 fontWeight: FontWeight.w600,
                 fontFeatures: const [FontFeature.tabularFigures()],
@@ -619,20 +622,53 @@ class _Chart extends StatelessWidget {
                     ),
                   ),
                 )
-              : CustomPaint(
-                  key: ValueKey('chart-$title'),
-                  painter: _LineChartPainter(
-                    values: values,
-                    color: theme.colorScheme.primary,
-                    grid: theme.colorScheme.outlineVariant,
-                    limitColor: theme.colorScheme.error,
-                    limit: limit,
+              : Semantics(
+                  // O desenho não fala: o TalkBack lê o resumo da série.
+                  label: _descricao(available),
+                  excludeSemantics: true,
+                  child: CustomPaint(
+                    key: ValueKey('chart-$title'),
+                    painter: _LineChartPainter(
+                      values: values,
+                      color: theme.colorScheme.primary,
+                      grid: theme.colorScheme.outlineVariant,
+                      limitColor: theme.colorScheme.error,
+                      limit: limit,
+                    ),
+                    size: const Size(double.infinity, 96),
                   ),
-                  size: const Size(double.infinity, 96),
                 ),
         ),
       ],
     );
+  }
+}
+
+/// Resumo falado do gráfico: faixa, tendência e quantas leituras passaram do
+/// limite. Ex.: "Temperatura, 12 leituras de 4,1 a 7,8 °C, subindo. Última:
+/// 7,8 °C. 3 acima do limite de 7,0 °C."
+extension on _Chart {
+  String _descricao(List<double> v) {
+    String n(double x) => '${x.toStringAsFixed(1).replaceAll('.', ',')}$unit';
+    final menor = v.reduce((a, b) => a < b ? a : b);
+    final maior = v.reduce((a, b) => a > b ? a : b);
+    final delta = v.last - v.first;
+    final faixa = (maior - menor).abs();
+    final tendencia = v.length < 2 || faixa == 0 || delta.abs() < faixa * .2
+        ? 'estável'
+        : delta > 0
+        ? 'subindo'
+        : 'descendo';
+    final acima = limit == null ? 0 : v.where((x) => x > limit!).length;
+    return [
+      '$title, ${v.length} ${v.length == 1 ? 'leitura' : 'leituras'} '
+          'de ${n(menor)} a ${n(maior)}, $tendencia.',
+      'Última: ${n(v.last)}.',
+      if (limit != null)
+        acima == 0
+            ? 'Nenhuma acima do limite de ${n(limit!)}.'
+            : '$acima acima do limite de ${n(limit!)}.',
+    ].join(' ');
   }
 }
 
@@ -776,8 +812,9 @@ String _websocket(String? value) => switch (value) {
   'DISCONNECTED' => 'Desconectado',
   _ => 'Indisponível',
 };
-String _number(num? value, String suffix) =>
-    value == null ? 'Indisponível' : '${value.toStringAsFixed(1)}$suffix';
+String _number(num? value, String suffix) => value == null
+    ? 'Indisponível'
+    : '${value.toStringAsFixed(1).replaceAll('.', ',')}$suffix';
 String _percent(num? value) => _number(value, '%');
 String _duration(int? seconds) {
   if (seconds == null) return 'Indisponível';
@@ -792,7 +829,9 @@ String _duration(int? seconds) {
 String _bytes(int value) {
   const gb = 1024 * 1024 * 1024;
   const mb = 1024 * 1024;
-  if (value >= gb) return '${(value / gb).toStringAsFixed(1)} GB';
+  if (value >= gb) {
+    return '${(value / gb).toStringAsFixed(1).replaceAll('.', ',')} GB';
+  }
   return '${(value / mb).toStringAsFixed(0)} MB';
 }
 

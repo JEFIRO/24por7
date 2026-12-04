@@ -120,6 +120,20 @@ const appDestinations = <AppDestination>[
     'Configurações',
   ),
   AppDestination(
+    AppRoutes.linkEntrada,
+    'Link de entrada',
+    Icons.qr_code_2_outlined,
+    Icons.qr_code_2,
+    'Configurações',
+  ),
+  AppDestination(
+    AppRoutes.equipe,
+    'Equipe',
+    Icons.group_outlined,
+    Icons.group,
+    'Configurações',
+  ),
+  AppDestination(
     AppRoutes.configuracoes,
     'Empresa e perfil',
     Icons.settings_outlined,
@@ -129,7 +143,11 @@ const appDestinations = <AppDestination>[
 ];
 
 /// Rotas que exigem papel ADMIN ou GERENTE.
-const restrictedRoutes = {AppRoutes.appCliente};
+const restrictedRoutes = {
+  AppRoutes.appCliente,
+  AppRoutes.linkEntrada,
+  AppRoutes.equipe,
+};
 
 /// Destinos que o usuário logado pode abrir.
 List<AppDestination> visibleDestinations() => canManageAppCliente()
@@ -393,9 +411,18 @@ class _UserMenu extends StatelessWidget {
       user?['nome'],
       user?['sobrenome'],
     ].whereType<String>().where((part) => part.trim().isNotEmpty).toList();
-    final initials = name.isEmpty
+    // Primeira e última palavra do nome completo: "Jefferson Teste" vira JT
+    // mesmo quando o sobrenome veio junto no campo nome.
+    final words = name
+        .expand((part) => part.trim().split(RegExp(r'\s+')))
+        .where((word) => word.isNotEmpty)
+        .toList();
+    final initials = words.isEmpty
         ? ''
-        : name.take(2).map((part) => part.trim()[0].toUpperCase()).join();
+        : [
+            words.first,
+            if (words.length > 1) words.last,
+          ].map((word) => word.characters.first.toUpperCase()).join();
     return MenuAnchor(
       alignmentOffset: const Offset(0, AppSpacing.xs),
       menuChildren: [
@@ -481,6 +508,12 @@ class AdminSidebar extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final colors = AppThemeColors.of(context);
+    // Tablet deitado também mostra a sidebar e é tocado com o dedo: 48 dp em
+    // Android e iOS (inclusive no navegador do aparelho); 40 no mouse.
+    final itemHeight = switch (Theme.of(context).platform) {
+      TargetPlatform.android || TargetPlatform.iOS => 48.0,
+      _ => 40.0,
+    };
 
     Widget item({
       required IconData icon,
@@ -498,8 +531,8 @@ class AdminSidebar extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(AppRadius.md),
           onTap: onTap,
-          child: SizedBox(
-            height: 40,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: itemHeight),
             child: Row(
               children: [
                 const SizedBox(width: AppSpacing.md),
@@ -523,10 +556,13 @@ class AdminSidebar extends StatelessWidget {
                 ),
                 if (count > 0)
                   Container(
-                    height: 20,
                     margin: const EdgeInsets.only(right: AppSpacing.md),
                     padding: const EdgeInsets.symmetric(horizontal: 6),
-                    constraints: const BoxConstraints(minWidth: 20),
+                    // Mínimo, não fixo: "99+" cresce com a fonte do sistema.
+                    constraints: const BoxConstraints(
+                      minWidth: 20,
+                      minHeight: 20,
+                    ),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: scheme.errorContainer,
@@ -586,7 +622,7 @@ class AdminSidebar extends StatelessWidget {
     return SizedBox(
       width: AppLayout.sidebarWidth,
       child: ColoredBox(
-        color: AppColors.background,
+        color: Theme.of(context).colorScheme.surface,
         child: Column(
           children: [
             Expanded(

@@ -1,3 +1,4 @@
+import 'package:app_24por7/core/formatters/error_message.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_motion.dart';
@@ -14,6 +15,7 @@ import '../model/produto.dart';
 import '../model/decimal_value.dart';
 import '../model/estoque.dart';
 import '../model/estoque_repository.dart';
+import 'produto_select_field.dart';
 import 'estoque_produto_page.dart';
 
 /// Saldos do estoque central. É uma aba da tela de Estoque: não tem Scaffold
@@ -102,7 +104,9 @@ class _EstoqueCentralPageState extends State<EstoqueCentralPage> {
         _total = result.totalElements;
       });
     } catch (e) {
-      if (mounted && request == _request) setState(() => error = e.toString());
+      if (mounted && request == _request) {
+        setState(() => error = errorMessage(e));
+      }
     } finally {
       if (mounted && request == _request) setState(() => loading = false);
     }
@@ -129,7 +133,7 @@ class _EstoqueCentralPageState extends State<EstoqueCentralPage> {
       });
     } catch (e) {
       if (mounted && request == _request) {
-        setState(() => loadMoreError = e.toString());
+        setState(() => loadMoreError = errorMessage(e));
       }
     } finally {
       if (mounted) setState(() => loadingMore = false);
@@ -139,87 +143,117 @@ class _EstoqueCentralPageState extends State<EstoqueCentralPage> {
   @override
   Widget build(BuildContext context) {
     final mobile = AppBreakpoints.isMobile(context);
+    final pronto = !loading && error == null && items.isNotEmpty;
+    // No celular as linhas vêm de um SliverList.builder: com o "Carregar
+    // mais" a lista cresce página a página, e só as linhas visíveis são
+    // construídas.
+    final listaSobDemanda = mobile && pronto;
+    const gutter = AppSpacing.lg;
     return AppRefreshIndicator(
       onRefresh: load,
-      child: ListView(
+      child: CustomScrollView(
         controller: _scroll,
-        children: [
-          AppContent(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ?widget.header,
-                Wrap(
-                  spacing: AppSpacing.xl,
-                  runSpacing: AppSpacing.md,
-                  crossAxisAlignment: WrapCrossAlignment.end,
-                  children: [
-                    SizedBox(
-                      width: mobile ? double.infinity : 420,
-                      child: AppSearchField(
-                        controller: search,
-                        hintText: 'Buscar por nome, SKU ou código de barras',
-                        onSubmitted: (_) => load(),
-                      ),
-                    ),
-                    SizedBox(
-                      width: mobile ? double.infinity : 220,
-                      child: DropdownButtonFormField<String?>(
-                        key: ValueKey('filtro-categoria-${_categorias.length}'),
-                        initialValue: categoria,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Categoria',
+        slivers: [
+          SliverToBoxAdapter(
+            child: AppContent(
+              padding: listaSobDemanda
+                  ? const EdgeInsets.fromLTRB(gutter, gutter, gutter, 0)
+                  : null,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ?widget.header,
+                  Wrap(
+                    spacing: AppSpacing.xl,
+                    runSpacing: AppSpacing.md,
+                    crossAxisAlignment: WrapCrossAlignment.end,
+                    children: [
+                      SizedBox(
+                        width: mobile ? double.infinity : 420,
+                        child: AppSearchField(
+                          controller: search,
+                          hintText: 'Buscar por nome, SKU ou código de barras',
+                          onSubmitted: (_) => load(),
                         ),
-                        items: [
-                          const DropdownMenuItem(
-                            value: null,
-                            child: Text('Todas'),
+                      ),
+                      SizedBox(
+                        width: mobile ? double.infinity : 220,
+                        child: DropdownButtonFormField<String?>(
+                          key: ValueKey(
+                            'filtro-categoria-${_categorias.length}',
                           ),
-                          for (final c in _categorias)
-                            DropdownMenuItem(
-                              value: c.id,
-                              child: Text(
-                                c.nome,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                          initialValue: categoria,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Categoria',
+                          ),
+                          items: [
+                            const DropdownMenuItem(
+                              value: null,
+                              child: Text('Todas'),
                             ),
-                        ],
-                        onChanged: (value) {
-                          categoria = value;
-                          load();
-                        },
+                            for (final c in _categorias)
+                              DropdownMenuItem(
+                                value: c.id,
+                                child: Text(
+                                  c.nome,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
+                          onChanged: (value) {
+                            categoria = value;
+                            load();
+                          },
+                        ),
                       ),
-                    ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    children: [
+                      for (final (value, label) in const [
+                        (true, 'Ativos'),
+                        (false, 'Inativos'),
+                        (null, 'Todos'),
+                      ])
+                        ChoiceChip(
+                          label: Text(label),
+                          selected: ativo == value,
+                          onSelected: (_) {
+                            ativo = value;
+                            load();
+                          },
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  if (!listaSobDemanda) ...[
+                    _body(mobile),
+                    if (pronto) _footer(),
+                    const SizedBox(height: 88),
                   ],
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Wrap(
-                  spacing: AppSpacing.sm,
-                  children: [
-                    for (final (value, label) in const [
-                      (true, 'Ativos'),
-                      (false, 'Inativos'),
-                      (null, 'Todos'),
-                    ])
-                      ChoiceChip(
-                        label: Text(label),
-                        selected: ativo == value,
-                        onSelected: (_) {
-                          ativo = value;
-                          load();
-                        },
-                      ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                _body(mobile),
-                if (!loading && error == null && items.isNotEmpty) _footer(),
-                const SizedBox(height: 88),
-              ],
+                ],
+              ),
             ),
           ),
+          if (listaSobDemanda) ...[
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: gutter),
+              sliver: SliverList.builder(
+                itemCount: items.length,
+                itemBuilder: (context, i) => _linha(items[i]),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 88),
+                child: _footer(),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -249,23 +283,7 @@ class _EstoqueCentralPageState extends State<EstoqueCentralPage> {
     String minimo(EstoqueCentral item) =>
         'Estoque baixo (mín. ${item.estoqueMinimo?.friendly.replaceAll('.', ',') ?? '—'})';
     if (mobile) {
-      return Column(
-        children: [
-          for (final item in items)
-            AppListRow(
-              title: item.produto,
-              muted: !item.ativo,
-              meta:
-                  'SKU ${item.codigoInterno} · ${item.localizacao?.isNotEmpty == true ? item.localizacao : 'Sem localização'}'
-                  '${item.abaixoDoMinimo ? '\n${minimo(item)}' : ''}',
-              trailing: Text(
-                '${item.quantidade.fixedScale(3).replaceAll('.', ',')} ${item.unidadeMedida}',
-                style: balanceStyle(item),
-              ),
-              onTap: () => _abrir(item),
-            ),
-        ],
-      );
+      return Column(children: [for (final item in items) _linha(item)]);
     }
     final muted = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
@@ -324,6 +342,27 @@ class _EstoqueCentralPageState extends State<EstoqueCentralPage> {
             ],
           ),
       ],
+    );
+  }
+
+  Widget _linha(EstoqueCentral item) {
+    final theme = Theme.of(context);
+    final minimo =
+        'Estoque baixo (mín. ${item.estoqueMinimo?.friendly.replaceAll('.', ',') ?? '—'})';
+    return AppListRow(
+      title: item.produto,
+      muted: !item.ativo,
+      meta:
+          'SKU ${item.codigoInterno} · ${item.localizacao?.isNotEmpty == true ? item.localizacao : 'Sem localização'}'
+          '${item.abaixoDoMinimo ? '\n$minimo' : ''}',
+      trailing: Text(
+        '${item.quantidade.fixedScale(3).replaceAll('.', ',')} ${item.unidadeMedida}',
+        style: tabularFigures.copyWith(
+          fontWeight: FontWeight.w600,
+          color: item.quantidade.isNegative ? theme.colorScheme.error : null,
+        ),
+      ),
+      onTap: () => _abrir(item),
     );
   }
 
@@ -409,7 +448,7 @@ Future<bool> movimentarEstoqueCentral(
       if (context.mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(e.toString())));
+        ).showSnackBar(SnackBar(content: Text(errorMessage(e))));
       }
       return false;
     }
@@ -423,7 +462,7 @@ Future<bool> movimentarEstoqueCentral(
       return false;
     }
   }
-  String produtoId = item?.produtoId ?? produtos.first.id!;
+  String? produtoId = item?.produtoId;
   String operacao = 'ENTRADA';
   // Começa vazio: pré-preencher com o saldo fazia uma Entrada confirmada
   // sem querer dobrar o estoque.
@@ -443,7 +482,7 @@ Future<bool> movimentarEstoqueCentral(
     });
     try {
       await repository.movimentar(
-        produtoId,
+        produtoId!,
         operacao,
         valor,
         motivo.text.trim(),
@@ -452,7 +491,7 @@ Future<bool> movimentarEstoqueCentral(
     } catch (e) {
       if (context.mounted) {
         setPanel(() {
-          erroEnvio = e.toString();
+          erroEnvio = errorMessage(e);
           salvando = false;
         });
       }
@@ -499,24 +538,11 @@ Future<bool> movimentarEstoqueCentral(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (item == null)
-                    DropdownButtonFormField<String>(
+                    ProdutoSelectField(
+                      produtos: produtos,
                       initialValue: produtoId,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Produto'),
-                      items: produtos
-                          .map(
-                            (p) => DropdownMenuItem(
-                              value: p.id,
-                              child: Text(
-                                p.nome,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          )
-                          .toList(),
                       validator: AppValidators.selecionado('Escolha o produto'),
-                      onChanged: (v) => produtoId = v!,
+                      onChanged: (v) => produtoId = v,
                     )
                   else
                     SizedBox(

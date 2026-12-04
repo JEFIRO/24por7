@@ -1,3 +1,4 @@
+import 'package:app_24por7/core/formatters/error_message.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/widgets/app_refresh.dart';
@@ -281,7 +282,7 @@ class _AdminHistoryPageState<T> extends State<_AdminHistoryPage<T>> {
       final result = await widget.fetch(page, _filter, _secondary);
       if (mounted) setState(() => _data = result);
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) setState(() => _error = errorMessage(error));
     } finally {
       if (mounted) setState(() => _loading = false);
     }

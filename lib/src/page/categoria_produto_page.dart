@@ -1,6 +1,8 @@
+import 'package:app_24por7/core/formatters/error_message.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/widgets/app_form_dialog.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/app_content.dart';
 import '../../core/widgets/app_refresh.dart';
@@ -50,7 +52,7 @@ class _CategoriaProdutoPageState extends State<CategoriaProdutoPage> {
   }
 
   static String _message(Object error) =>
-      error is ApiException ? error.friendlyMessage : error.toString();
+      error is ApiException ? error.friendlyMessage : errorMessage(error);
 
   Future<void> _regra(bool valor) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -66,7 +68,7 @@ class _CategoriaProdutoPageState extends State<CategoriaProdutoPage> {
   }
 
   Future<void> _editar([CategoriaProduto? categoria]) async {
-    final mudou = await showDialog<bool>(
+    final mudou = await showAppForm<bool>(
       context: context,
       builder: (_) =>
           _CategoriaDialog(repository: _repository, categoria: categoria),
@@ -285,7 +287,7 @@ class _CategoriaDialogState extends State<_CategoriaDialog> {
         setState(
           () => _erro = error is ApiException
               ? error.friendlyMessage
-              : error.toString(),
+              : errorMessage(error),
         );
       }
     } finally {
@@ -303,7 +305,7 @@ class _CategoriaDialogState extends State<_CategoriaDialog> {
         setState(() {
           _erro = error is ApiException
               ? error.friendlyMessage
-              : error.toString();
+              : errorMessage(error);
           _salvando = false;
         });
       }
@@ -313,7 +315,7 @@ class _CategoriaDialogState extends State<_CategoriaDialog> {
   @override
   Widget build(BuildContext context) {
     final categoria = widget.categoria;
-    return AlertDialog(
+    return AppFormDialog(
       title: Text(categoria == null ? 'Nova categoria' : 'Editar categoria'),
       content: SizedBox(
         width: 420,

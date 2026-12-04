@@ -1,3 +1,4 @@
+import 'package:app_24por7/core/formatters/error_message.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/widgets/app_refresh.dart';
@@ -5,6 +6,9 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/app_content.dart';
 import '../../core/widgets/async_state.dart';
 import '../../core/widgets/status_badge.dart';
+import '../../core/navigation/app_routes.dart';
+import '../model/app_cliente_config.dart';
+import '../model/link_entrada.dart';
 import '../model/operational_repository.dart';
 import 'condominio_form_page.dart';
 import 'terminal_form_page.dart';
@@ -49,7 +53,7 @@ class _CondominioTerminalPageState extends State<CondominioTerminalPage> {
         _terminais = values[1] as List<TerminalAdmin>;
       });
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) setState(() => _error = errorMessage(error));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -127,6 +131,14 @@ class _CondominioTerminalPageState extends State<CondominioTerminalPage> {
     }
   }
 
+  Future<void> _abrirLinkEntrada(CondominioAdmin item) async {
+    // A tela do link abre no último Condomínio escolhido.
+    await LinkEntradaSelecao.salvar(item.id);
+    if (mounted) {
+      Navigator.pushReplacementNamed(context, AppRoutes.linkEntrada);
+    }
+  }
+
   Future<void> _disableCondominio(CondominioAdmin item) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -159,7 +171,7 @@ class _CondominioTerminalPageState extends State<CondominioTerminalPage> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(error.toString())));
+        ).showSnackBar(SnackBar(content: Text(errorMessage(error))));
       }
     }
   }
@@ -319,6 +331,13 @@ class _CondominioTerminalPageState extends State<CondominioTerminalPage> {
               TextButton(
                 onPressed: () => Navigator.pushNamed(context, '/monitoramento'),
                 child: const Text('Ver monitoramento'),
+              ),
+            if (item.ativo && canManageAppCliente())
+              IconButton(
+                key: Key('qr-entrada-${item.id}'),
+                tooltip: 'QR de entrada',
+                onPressed: () => _abrirLinkEntrada(item),
+                icon: const Icon(Icons.qr_code_2),
               ),
             IconButton(
               tooltip: 'Editar condomínio',

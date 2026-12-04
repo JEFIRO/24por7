@@ -9,9 +9,14 @@ import 'app_tokens.dart';
 abstract final class AppTheme {
   static const background = AppColors.background;
 
-  static ThemeData light() {
-    const scheme = lightScheme;
+  static ThemeData light() => _build(lightScheme);
+
+  /// Mesmos componentes e tokens do claro; só os papéis de cor mudam.
+  static ThemeData dark() => _build(darkScheme);
+
+  static ThemeData _build(ColorScheme scheme) {
     final colors = AppThemeColors.fallback(scheme);
+    final background = scheme.surface;
     final base = ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
@@ -19,10 +24,14 @@ abstract final class AppTheme {
       scaffoldBackgroundColor: background,
       canvasColor: background,
       splashFactory: InkSparkle.splashFactory,
+      // No Android, a transição do sistema com voltar preditivo: o gesto de
+      // voltar mostra a tela anterior antes de soltar. Nas outras, a nossa.
       pageTransitionsTheme: PageTransitionsTheme(
         builders: {
           for (final platform in TargetPlatform.values)
-            platform: const _AppPageTransition(),
+            platform: platform == TargetPlatform.android
+                ? const PredictiveBackPageTransitionsBuilder()
+                : const _AppPageTransition(),
         },
       ),
     );

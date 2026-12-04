@@ -1,6 +1,8 @@
+import 'package:app_24por7/core/formatters/error_message.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/formatters/app_validators.dart';
 import '../../core/formatters/mask_input_formatter.dart';
 import '../../core/theme/app_brand.dart';
 import '../../core/theme/app_tokens.dart';
@@ -59,7 +61,7 @@ class _RecuperarSenhaPageState extends State<RecuperarSenhaPage> {
         setState(
           () => _error = error is ApiException
               ? error.friendlyMessage
-              : error.toString(),
+              : errorMessage(error),
         );
       }
     } finally {
@@ -91,7 +93,7 @@ class _RecuperarSenhaPageState extends State<RecuperarSenhaPage> {
         setState(
           () => _error = error is ApiException
               ? error.friendlyMessage
-              : error.toString(),
+              : errorMessage(error),
         );
       }
     } finally {
@@ -152,8 +154,7 @@ class _RecuperarSenhaPageState extends State<RecuperarSenhaPage> {
         ),
         keyboardType: TextInputType.number,
         inputFormatters: [MaskInputFormatter.cpf],
-        validator: (_) =>
-            _cpfDigitos.length == 11 ? null : 'Informe os 11 dígitos do CPF',
+        validator: AppValidators.cpf(),
         onFieldSubmitted: (_) => _enviarCodigo(),
       ),
     ],

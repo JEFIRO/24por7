@@ -1,3 +1,4 @@
+import 'package:app_24por7/core/formatters/error_message.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -10,6 +11,7 @@ import '../../core/widgets/app_entrance.dart';
 import '../../core/widgets/brand_logo.dart';
 import '../model/api_client.dart';
 import '../model/empresa_branding.dart';
+import 'convite_equipe_page.dart';
 import 'recuperar_senha_page.dart';
 
 class LoginPage extends StatefulWidget {
@@ -59,7 +61,7 @@ class _LoginPageState extends State<LoginPage> {
         Navigator.of(context).pushReplacementNamed(widget.intendedRoute);
       }
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) setState(() => _error = errorMessage(error));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -134,11 +136,7 @@ class _LoginPageState extends State<LoginPage> {
                     textInputAction: TextInputAction.next,
                     autofillHints: const [AutofillHints.username],
                     inputFormatters: const [MaskInputFormatter.cpf],
-                    validator: AppValidators.digitos(
-                      11,
-                      'O CPF tem 11 números',
-                      vazio: 'Informe o CPF',
-                    ),
+                    validator: AppValidators.cpf(),
                   ),
                   const SizedBox(height: AppSpacing.lg),
                   TextFormField(
@@ -196,6 +194,13 @@ class _LoginPageState extends State<LoginPage> {
                     label: Text(_loading ? 'Entrando…' : 'Entrar'),
                   ),
                   const SizedBox(height: AppSpacing.sm),
+                  TextButton(
+                    key: const Key('login-convite'),
+                    onPressed: _loading
+                        ? null
+                        : () => abrirCodigoConvite(context),
+                    child: const Text('Recebi um convite'),
+                  ),
                   TextButton(
                     onPressed: _loading
                         ? null

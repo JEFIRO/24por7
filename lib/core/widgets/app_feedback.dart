@@ -94,11 +94,13 @@ class AppStepDot extends StatelessWidget {
         : done
         ? colors.successSoft
         : scheme.surface;
+    // Cresce com a fonte do sistema: o número não pode vazar do círculo.
+    final size = MediaQuery.textScalerOf(context).scale(28);
     return AnimatedContainer(
       duration: duration,
       curve: AppMotion.standard,
-      width: 28,
-      height: 28,
+      width: size,
+      height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,

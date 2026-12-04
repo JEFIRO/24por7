@@ -49,13 +49,16 @@ class MercadoPagoPoint {
   final bool vinculado;
   final String? terminalInternoId;
 
+  /// Nome para exibir: o Mercado Pago costuma mandar `externalPosId` vazio.
+  String get label => externalPosId ?? (posId != null ? 'Point $posId' : id);
+
   factory MercadoPagoPoint.fromJson(Map<String, dynamic> json) =>
       MercadoPagoPoint(
         id: json['id']?.toString() ?? '',
-        posId: json['posId']?.toString(),
-        store: json['store']?.toString(),
-        externalPosId: json['externalPosId']?.toString(),
-        operationMode: json['operationMode']?.toString(),
+        posId: _blank(json['posId']),
+        store: _blank(json['store']),
+        externalPosId: _blank(json['externalPosId']),
+        operationMode: _blank(json['operationMode']),
         vinculado: json['vinculado'] == true,
         terminalInternoId: json['terminalInternoId']?.toString(),
       );
@@ -79,6 +82,12 @@ class MercadoPagoRepository {
           )
           .toList();
 
+  /// Falha da última autorização (guardada 10 min pelo backend); null se não houve.
+  Future<String?> resultadoOauth() async {
+    final data = await client.get('/mercado-pago/oauth/result');
+    return data is Map ? _blank(data['message']) : null;
+  }
+
   Future<Uri> oauthUrl() => client.authenticatedRedirect('/mercado-pago/oauth');
 
   Future<void> vincular(String terminalId, String pointId) => client.put(
@@ -88,4 +97,9 @@ class MercadoPagoRepository {
 
   Future<void> desvincular(String terminalId) =>
       client.delete('/terminais/$terminalId/mercado-pago');
+}
+
+String? _blank(Object? value) {
+  final text = value?.toString().trim() ?? '';
+  return text.isEmpty ? null : text;
 }

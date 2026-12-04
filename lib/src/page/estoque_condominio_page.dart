@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/widgets/app_refresh.dart';
@@ -10,6 +12,7 @@ import '../model/decimal_value.dart';
 import '../model/estoque_repository.dart';
 import '../model/produto.dart';
 import 'estoque_produto_page.dart';
+import 'paged_list.dart';
 import 'transferencia_estoque_page.dart';
 
 /// Saldos do mercado de um Condomínio. É uma aba da tela de Estoque: não tem
@@ -30,51 +33,55 @@ class EstoqueCondominioPage extends StatefulWidget {
 
 class _State extends State<EstoqueCondominioPage> {
   late final EstoqueRepository repository;
+  late final PagedList<Map<String, dynamic>> _lista;
   final _search = TextEditingController();
-  List<Map<String, dynamic>> items = const [];
+  Timer? _debounce;
+  // Busca da última consulta; distingue "mercado vazio" de "busca sem
+  // resultado".
+  String _buscaAtual = '';
   // A API do mercado só devolve nome e saldo; SKU, categoria e unidade vêm
   // do catálogo.
   Map<String, Produto> produtos = const {};
-  bool loading = true;
-  String? error;
 
   @override
   void initState() {
     super.initState();
     repository = widget.repository ?? EstoqueRepository();
+    _lista = PagedList((page, size) {
+      final busca = _search.text.trim();
+      return repository
+          .estoqueCondominioPagina(
+            widget.condominioId,
+            page: page,
+            size: size,
+            busca: busca,
+          )
+          .whenComplete(() => _buscaAtual = busca);
+    })..addListener(_atualizar);
     load();
   }
 
   @override
   void dispose() {
+    _debounce?.cancel();
+    _lista.dispose();
     _search.dispose();
     super.dispose();
   }
 
+  void _atualizar() => setState(() {});
+
   Future<void> load() async {
-    setState(() => loading = true);
-    try {
-      final catalogo = repository.catalogo();
-      items = await repository.estoqueCondominio(widget.condominioId);
-      produtos = await catalogo;
-      error = null;
-    } catch (e) {
-      error = e.toString();
-    } finally {
-      if (mounted) setState(() => loading = false);
-    }
+    final catalogo = repository.catalogo();
+    await _lista.reload();
+    final dados = await catalogo;
+    if (mounted) setState(() => produtos = dados);
   }
 
-  List<Map<String, dynamic>> get _visible {
-    final query = _search.text.trim().toLowerCase();
-    if (query.isEmpty) return items;
-    return items
-        .where(
-          (e) =>
-              (e['produto']?.toString().toLowerCase() ?? '').contains(query) ||
-              (_sku(e)?.toLowerCase() ?? '').contains(query),
-        )
-        .toList();
+  /// A busca vai para o servidor; espera a pessoa parar de digitar.
+  void _buscar(String _) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 350), _lista.reload);
   }
 
   Produto? _produto(Map<String, dynamic> e) => produtos[e['produtoId']];
@@ -116,7 +123,7 @@ class _State extends State<EstoqueCondominioPage> {
         ),
       ),
     );
-    if (mounted) await load();
+    if (mounted) await _lista.reload();
   }
 
   Future<void> _abastecer() async {
@@ -141,60 +148,149 @@ class _State extends State<EstoqueCondominioPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final mobile = AppBreakpoints.isMobile(context);
-    final visible = _visible;
+    final visible = _lista.items;
+    final loading = _lista.loading && visible.isEmpty;
+    final error = _lista.error;
+    final comItens = !loading && error == null && visible.isNotEmpty;
+    // O mercado vem do servidor em páginas; no celular as linhas são
+    // construídas sob demanda.
+    final lista = mobile && comItens;
+    const gutter = AppSpacing.lg;
     return AppRefreshIndicator(
       onRefresh: load,
-      child: ListView(
-        children: [
-          AppContent(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ?widget.header,
-                SizedBox(
-                  width: mobile ? double.infinity : 420,
-                  child: AppSearchField(
-                    controller: _search,
-                    hintText: 'Buscar por nome ou SKU',
-                    onChanged: (_) => setState(() {}),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  'O saldo do mercado muda por transferências e vendas.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xl),
-                if (loading)
-                  const AppLoadingState(
-                    label: 'Carregando estoque…',
-                    inline: true,
-                  )
-                else if (error != null)
-                  AppErrorState(message: error!, onRetry: load)
-                else if (items.isEmpty)
-                  AppEmptyState(
-                    icon: Icons.inventory_2_outlined,
-                    title: 'Nenhum produto disponível neste condomínio',
-                    message:
-                        'Transfira produtos do estoque central para abastecer o mercado.',
-                    action: FilledButton.icon(
-                      onPressed: _abastecer,
-                      icon: const Icon(Icons.local_shipping_outlined, size: 18),
-                      label: const Text('Abastecer este condomínio'),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (n) => pagedScrollNotification(n, _lista),
+        child: CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: AppContent(
+                padding: lista
+                    ? const EdgeInsets.fromLTRB(gutter, gutter, gutter, 0)
+                    : null,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ?widget.header,
+                    SizedBox(
+                      width: mobile ? double.infinity : 420,
+                      child: AppSearchField(
+                        controller: _search,
+                        hintText: 'Buscar por nome, SKU ou código de barras',
+                        onChanged: _buscar,
+                        onSubmitted: (_) {
+                          _debounce?.cancel();
+                          _lista.reload();
+                        },
+                      ),
                     ),
-                  )
-                else if (visible.isEmpty)
-                  const AppEmptyState(
-                    icon: Icons.search_off,
-                    title: 'Nenhum produto encontrado',
-                    message: 'Tente outro nome ou SKU.',
-                  )
-                else if (mobile)
-                  for (final e in visible)
-                    AppListRow(
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      'O saldo do mercado muda por transferências e vendas.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xl),
+                    if (loading)
+                      const AppLoadingState(
+                        label: 'Carregando estoque…',
+                        inline: true,
+                      )
+                    else if (error != null)
+                      AppErrorState(message: error, onRetry: load)
+                    else if (visible.isEmpty && _buscaAtual.isEmpty)
+                      AppEmptyState(
+                        icon: Icons.inventory_2_outlined,
+                        title: 'Nenhum produto disponível neste condomínio',
+                        message:
+                            'Transfira produtos do estoque central para abastecer o mercado.',
+                        action: FilledButton.icon(
+                          onPressed: _abastecer,
+                          icon: const Icon(
+                            Icons.local_shipping_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('Abastecer este condomínio'),
+                        ),
+                      )
+                    else if (visible.isEmpty)
+                      const AppEmptyState(
+                        icon: Icons.search_off,
+                        title: 'Nenhum produto encontrado',
+                        message: 'Tente outro nome, SKU ou código de barras.',
+                      )
+                    else if (!mobile)
+                      AppTable(
+                        columns: const [
+                          DataColumn(label: Text('Produto')),
+                          DataColumn(label: Text('Categoria')),
+                          DataColumn(
+                            label: Text('Saldo no mercado'),
+                            numeric: true,
+                          ),
+                          DataColumn(label: Text('Status')),
+                        ],
+                        rows: [
+                          for (final e in visible)
+                            DataRow(
+                              onSelectChanged: (_) => _abrir(e),
+                              cells: [
+                                DataCell(
+                                  Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        e['produto']?.toString() ?? 'Produto',
+                                        style: theme.textTheme.titleSmall,
+                                      ),
+                                      if (_sku(e) != null)
+                                        Text(
+                                          'SKU ${_sku(e)}',
+                                          style: theme.textTheme.bodySmall
+                                              ?.copyWith(
+                                                color: theme
+                                                    .colorScheme
+                                                    .onSurfaceVariant,
+                                              ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                DataCell(Text(_categoria(e))),
+                                DataCell(
+                                  Text(_saldo(e), style: tabularFigures),
+                                ),
+                                DataCell(
+                                  e['ativo'] == false
+                                      ? const AppStatusBadge(label: 'Inativo')
+                                      : _baixo(e) != null
+                                      ? AppStatusBadge(
+                                          label: _baixo(e)!,
+                                          tone: AppStatusTone.warning,
+                                        )
+                                      : const AppStatusBadge(
+                                          label: 'Ativo',
+                                          tone: AppStatusTone.success,
+                                        ),
+                                ),
+                              ],
+                            ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            if (lista)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, gutter),
+                sliver: SliverList.builder(
+                  itemCount: visible.length,
+                  itemBuilder: (context, i) {
+                    final e = visible[i];
+                    return AppListRow(
                       title: e['produto']?.toString() ?? 'Produto',
                       meta: [
                         if (_sku(e) != null) 'SKU ${_sku(e)}',
@@ -208,68 +304,19 @@ class _State extends State<EstoqueCondominioPage> {
                         ),
                       ),
                       onTap: () => _abrir(e),
-                    )
-                else
-                  AppTable(
-                    columns: const [
-                      DataColumn(label: Text('Produto')),
-                      DataColumn(label: Text('Categoria')),
-                      DataColumn(
-                        label: Text('Saldo no mercado'),
-                        numeric: true,
-                      ),
-                      DataColumn(label: Text('Status')),
-                    ],
-                    rows: [
-                      for (final e in visible)
-                        DataRow(
-                          onSelectChanged: (_) => _abrir(e),
-                          cells: [
-                            DataCell(
-                              Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    e['produto']?.toString() ?? 'Produto',
-                                    style: theme.textTheme.titleSmall,
-                                  ),
-                                  if (_sku(e) != null)
-                                    Text(
-                                      'SKU ${_sku(e)}',
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                            color: theme
-                                                .colorScheme
-                                                .onSurfaceVariant,
-                                          ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            DataCell(Text(_categoria(e))),
-                            DataCell(Text(_saldo(e), style: tabularFigures)),
-                            DataCell(
-                              e['ativo'] == false
-                                  ? const AppStatusBadge(label: 'Inativo')
-                                  : _baixo(e) != null
-                                  ? AppStatusBadge(
-                                      label: _baixo(e)!,
-                                      tone: AppStatusTone.warning,
-                                    )
-                                  : const AppStatusBadge(
-                                      label: 'Ativo',
-                                      tone: AppStatusTone.success,
-                                    ),
-                            ),
-                          ],
-                        ),
-                    ],
-                  ),
-              ],
-            ),
-          ),
-        ],
+                    );
+                  },
+                ),
+              ),
+            if (comItens)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, gutter),
+                sliver: SliverToBoxAdapter(
+                  child: PagedListFooter(list: _lista, noun: 'produtos'),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

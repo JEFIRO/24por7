@@ -117,4 +117,29 @@ void main() {
       'Código de barras já está associado a outro produto.',
     );
   });
+
+  test('listarTodos percorre todas as páginas do catálogo', () async {
+    final pages = <String>[];
+    final api = ApiClient(
+      baseUrl: 'http://backend',
+      httpClient: MockClient((request) async {
+        final page = int.parse(request.url.queryParameters['page']!);
+        pages.add('$page');
+        final items = [
+          for (var i = 0; i < (page < 2 ? 2 : 1); i++)
+            {'id': 'p$page-$i', 'nome': 'Produto $page-$i', 'preco': '1.00'},
+        ];
+        return http.Response(
+          jsonEncode({'content': items, 'page': page, 'totalPages': 3}),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    )..token = 'token';
+
+    final todos = await ProdutoRepository(client: api).listarTodos(size: 2);
+
+    expect(pages, ['0', '1', '2']);
+    expect(todos.map((p) => p.id), ['p0-0', 'p0-1', 'p1-0', 'p1-1', 'p2-0']);
+  });
 }

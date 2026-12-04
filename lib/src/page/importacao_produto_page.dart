@@ -1,3 +1,4 @@
+import 'package:app_24por7/core/formatters/error_message.dart';
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
@@ -45,7 +46,7 @@ class _ImportacaoProdutoPageState extends State<ImportacaoProdutoPage> {
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       );
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) setState(() => _error = errorMessage(error));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -65,7 +66,7 @@ class _ImportacaoProdutoPageState extends State<ImportacaoProdutoPage> {
         });
       }
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) setState(() => _error = errorMessage(error));
     }
   }
 
@@ -83,7 +84,7 @@ class _ImportacaoProdutoPageState extends State<ImportacaoProdutoPage> {
       );
       if (mounted) setState(() => _resultado = resultado);
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) setState(() => _error = errorMessage(error));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -113,7 +114,7 @@ class _ImportacaoProdutoPageState extends State<ImportacaoProdutoPage> {
       }
       if (mounted) setState(() => _resultado = resultado);
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) setState(() => _error = errorMessage(error));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -130,7 +131,7 @@ class _ImportacaoProdutoPageState extends State<ImportacaoProdutoPage> {
       final resultado = await _repository.erros(current.id);
       if (mounted) setState(() => _resultado = resultado);
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) setState(() => _error = errorMessage(error));
     } finally {
       if (mounted) setState(() => _loading = false);
     }

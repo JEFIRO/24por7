@@ -1,0 +1,8 @@
+# Copie para android/key.properties (não vai para o git) e preencha.
+# Gerar a chave:
+#   keytool -genkey -v -keystore ~/painel247-release.jks -keyalg RSA \
+#     -keysize 2048 -validity 10000 -alias painel247
+storeFile=/caminho/para/painel247-release.jks
+storePassword=
+keyAlias=painel247
+keyPassword=
