@@ -9,7 +9,7 @@
 - Cadastro/edição de Produto: dados comerciais, vários códigos de barras, principal, fiscal opcional e ativo.
 - Associação ao Condomínio: seleção do Condomínio, quantidade inicial com três casas (inclusive negativa) e disponibilidade. É executada após o cadastro ou pela edição.
 - Condomínios e Terminais: filtro por Condomínio, heartbeat/status, telemetria e Point vinculada.
-- Onboarding: 4 etapas (Você, Empresa, Local, Revisão). O CNPJ busca razão social, endereço e contato na BrasilAPI e só pede o que faltar; sem resposta, libera o preenchimento manual. Envia gestor, Empresa, primeiro Condomínio e primeiro Terminal no contrato agregado do backend.
+- Onboarding: 3 etapas (Você, Empresa, Revisão). A senha é digitada duas vezes. O CNPJ busca razão social, endereço e contato na BrasilAPI e só pede o que faltar; sem resposta, libera o preenchimento manual. O CNPJ só com zeros é aceito para testes (não vai à BrasilAPI; o servidor só aceita com `CNPJ_TESTE_ENABLED`). Envia gestor e Empresa; ao concluir entra como o gestor e abre o Início, onde a faixa de configuração pede o primeiro Condomínio e o Terminal.
 - Lista de promoções: filtros, cards, status automático, pull-to-refresh e nova promoção.
 - Cadastro/edição: campos dinâmicos por abrangência/tipo, datas e seleção múltipla.
 - Detalhes: regra, período, prioridade, produtos, editar e ativar/desativar.

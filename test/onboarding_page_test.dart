@@ -1,5 +1,4 @@
 import 'package:app_24por7/core/theme/app_theme.dart';
-import 'package:app_24por7/src/model/api_client.dart';
 import 'package:app_24por7/src/model/cnpj_service.dart';
 import 'package:app_24por7/src/model/operational_repository.dart';
 import 'package:app_24por7/src/page/onboarding_page.dart';
@@ -11,18 +10,11 @@ import 'support_cnpj.dart';
 
 class _FakeRepository extends OperationalRepository {
   Map<String, dynamic>? sent;
-  (String, String)? paired;
-
-  @override
-  Future<TerminalAdmin> parearTerminal(String id, String code) async {
-    paired = (id, code);
-    throw const ApiException('x', 409, 'PAIRING_CODE_INVALID');
-  }
 
   @override
   Future<Map<String, dynamic>> onboarding(Map<String, dynamic> payload) async {
     sent = payload;
-    return {'terminalId': 't1'};
+    return {'empresaId': 'e1'};
   }
 }
 
@@ -86,6 +78,7 @@ void main() {
     'gestorNascimento': '05031990',
     'gestorEmail': 'ana@x.com',
     'gestorSenha': 'segredo123',
+    'gestorSenhaConfirmacao': 'segredo123',
   };
 
   testWidgets('primeira etapa reúne os dados do gestor e valida tudo junto', (
@@ -141,6 +134,48 @@ void main() {
     expect(pediuParaSalvar(), isTrue);
   });
 
+  testWidgets('a senha precisa ser confirmada igual', (tester) async {
+    await pump(tester);
+    await fill(tester, {...voce, 'gestorSenhaConfirmacao': ''});
+    await next(tester);
+    expect(find.text('Repita a senha'), findsOneWidget);
+
+    await fill(tester, {'gestorSenhaConfirmacao': 'segredo124'});
+    await next(tester);
+    expect(find.text('As senhas não são iguais'), findsOneWidget);
+    expect(find.text('Sobre você'), findsOneWidget);
+
+    await fill(tester, {'gestorSenhaConfirmacao': 'segredo123'});
+    await next(tester);
+    expect(find.text('Sua empresa'), findsOneWidget);
+  });
+
+  testWidgets('CNPJ só com zeros é aceito para testes, sem ir à Receita', (
+    tester,
+  ) async {
+    await pump(tester);
+    await fill(tester, voce);
+    await next(tester);
+    await fill(tester, {'empresaCnpj': '00000000000000'});
+    expect(cnpj.consultas, isEmpty);
+    expect(
+      find.text('CNPJ de teste. Preencha os dados abaixo.'),
+      findsOneWidget,
+    );
+    await fill(tester, {
+      'razaoSocial': 'Mercado Teste LTDA',
+      'nomeFantasia': 'Mercado Teste',
+      'empresaEmail': 'teste@x.com',
+      'empresaTelefone': '11999998888',
+      'cep': '01310100',
+      'numero': '10',
+    });
+    await next(tester);
+    expect(find.text('Tudo certo?'), findsOneWidget);
+    await next(tester);
+    expect(repository.sent!['empresa']['cnpj'], '00000000000000');
+  });
+
   testWidgets('CNPJ traz os dados da Receita e o cadastro é enviado', (
     tester,
   ) async {
@@ -163,24 +198,18 @@ void main() {
     expect(find.text('Complete os dados'), findsNothing);
     await next(tester);
 
-    expect(find.text('Onde vai funcionar'), findsOneWidget);
-    expect(find.textContaining('Usa o endereço da empresa'), findsOneWidget);
-    await fill(tester, {
-      'condominioNome': 'Residencial Um',
-      'terminalNome': 'Portaria',
-      'terminalCodigo': 'app247-pair:ab12cd34',
-    });
-    await next(tester);
-
     expect(find.text('Tudo certo?'), findsOneWidget);
     expect(find.text('Ana Silva'), findsOneWidget);
     expect(find.text('Mercado Bom'), findsOneWidget);
 
+    expect(find.byKey(const Key('onboarding-review-condominio')), findsNothing);
+
     // Corrigir um item volta à etapa dele com o valor preservado.
-    await tester.tap(find.byKey(const Key('onboarding-review-condominio')));
+    await tester.tap(find.byKey(const Key('onboarding-review-gestor')));
     await tester.pumpAndSettle();
-    expect(find.text('Onde vai funcionar'), findsOneWidget);
-    expect(find.text('Residencial Um'), findsOneWidget);
+    expect(find.text('Sobre você'), findsOneWidget);
+    expect(find.text('Ana'), findsOneWidget);
+    await next(tester);
     await next(tester);
 
     await next(tester);
@@ -197,16 +226,17 @@ void main() {
     expect(sent['empresa']['cep'], '01310100');
     expect(sent['empresa']['numero'], '1000');
     expect(sent['empresa']['estado'], 'SP');
-    expect(sent['condominio']['nome'], 'Residencial Um');
-    expect(sent['condominio']['endereco']['rua'], 'Avenida Paulista');
-    expect(sent['condominio']['endereco']['cidade'], 'São Paulo');
-    expect(sent['terminal']['nome'], 'Portaria');
+    // Condomínio e Terminal ficam para depois, pelo painel.
+    expect(sent.containsKey('condominio'), isFalse);
+    expect(sent.containsKey('terminal'), isFalse);
     expect(find.text('Cadastro concluído'), findsOneWidget);
 
-    // Com código, entra como o gestor novo e tenta parear o Terminal criado.
+    // Entra como o gestor novo para cair direto no painel.
     expect(logins.last, ('52998224725', 'segredo123'));
-    expect(repository.paired, ('t1', 'AB12-CD34'));
-    expect(find.textContaining('O Terminal não foi pareado'), findsOneWidget);
+    expect(
+      find.textContaining('cadastre o primeiro condomínio'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('o que a Receita não informa fica para preencher', (
@@ -250,7 +280,7 @@ void main() {
       'empresaTelefone': '11912345678',
     });
     await next(tester);
-    expect(find.text('Onde vai funcionar'), findsOneWidget);
+    expect(find.text('Tudo certo?'), findsOneWidget);
   });
 
   testWidgets('Editar abre todos os campos da empresa preenchidos', (
@@ -308,7 +338,7 @@ void main() {
     expect(campo(tester, 'logradouro').controller!.text, 'Avenida Paulista');
     await fill(tester, {'numero': '1000'});
     await next(tester);
-    expect(find.text('Onde vai funcionar'), findsOneWidget);
+    expect(find.text('Tudo certo?'), findsOneWidget);
   });
 
   testWidgets('sem conexão, CNPJ e CEP liberam o preenchimento manual', (
@@ -347,7 +377,7 @@ void main() {
       'estado': 'SP',
     });
     await next(tester);
-    expect(find.text('Onde vai funcionar'), findsOneWidget);
+    expect(find.text('Tudo certo?'), findsOneWidget);
   });
 
   testWidgets('CEP inexistente barra o avanço', (tester) async {
@@ -407,11 +437,6 @@ void main() {
     await next(tester);
     await fill(tester, {'empresaCnpj': '11222333000181'});
     expect(tester.takeException(), isNull);
-    await next(tester);
-    await fill(tester, {
-      'condominioNome': 'Residencial Um',
-      'terminalNome': 'Portaria',
-    });
     await next(tester);
     expect(find.text('Tudo certo?'), findsOneWidget);
     expect(tester.takeException(), isNull);

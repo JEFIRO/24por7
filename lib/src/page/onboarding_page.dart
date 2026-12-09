@@ -20,14 +20,17 @@ import '../model/cep_service.dart';
 import '../model/cnpj_service.dart';
 import '../model/empresa_branding.dart';
 import '../model/operational_repository.dart';
-import 'scanner_page.dart';
-import 'terminal_pairing.dart';
 
-/// Situação da busca do CNPJ na Receita (BrasilAPI).
-enum _CnpjStatus { inicial, buscando, encontrado, naoEncontrado, falhou }
+/// Situação da busca do CNPJ na Receita (BrasilAPI). [teste] é o CNPJ só
+/// com zeros: não vai à Receita e abre os campos para preencher à mão.
+enum _CnpjStatus { inicial, buscando, encontrado, naoEncontrado, falhou, teste }
 
-/// Cadastro de uma nova Empresa em quatro etapas: você, sua empresa (a
-/// partir do CNPJ), onde vai funcionar e a revisão antes de enviar tudo.
+/// CNPJ só com zeros, aceito para testes (o servidor decide se aceita).
+const _cnpjTeste = '00000000000000';
+
+/// Cadastro de uma nova Empresa em três etapas: você, sua empresa (a partir
+/// do CNPJ) e a revisão antes de enviar. Condomínio e Terminal ficam para
+/// depois, pelo painel (o Início mostra o que falta configurar).
 class OnboardingPage extends StatefulWidget {
   const OnboardingPage({
     super.key,
@@ -80,8 +83,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
   /// Situação do CNPJ diferente de ativa na Receita.
   String? _cnpjAviso;
 
-  static const _steps = ['Você', 'Empresa', 'Local', 'Revisão'];
-  static const _reviewStep = 3;
+  static const _steps = ['Você', 'Empresa', 'Revisão'];
+  static const _reviewStep = 2;
   static const _companyStep = 1;
 
   /// A senha é criada na primeira etapa; ao sair dela o celular oferece
@@ -145,7 +148,14 @@ class _OnboardingPageState extends State<OnboardingPage> {
     final digitos = _digits('empresaCnpj');
     if (digitos == _cnpjAtual) return;
     _cnpjAtual = digitos;
-    if (digitos.length == 14 && AppValidators.cnpjValido(digitos)) {
+    if (digitos == _cnpjTeste) {
+      _cnpjConsulta++;
+      setState(() {
+        _cnpjStatus = _CnpjStatus.teste;
+        _cnpjAviso = null;
+        _editarEmpresa = false;
+      });
+    } else if (digitos.length == 14 && AppValidators.cnpjValido(digitos)) {
       _buscarCnpj(digitos);
     } else if (_cnpjStatus != _CnpjStatus.inicial) {
       _cnpjConsulta++;
@@ -251,12 +261,23 @@ class _OnboardingPageState extends State<OnboardingPage> {
     return length > 72 ? 'Use no máximo 72 caracteres' : null;
   }
 
-  static String? _pairingCode(String? value) {
-    if (value == null || value.trim().isEmpty) return null;
-    return parsePairingCode(value) == null
-        ? 'O código tem 8 letras ou números'
-        : null;
+  /// Repete a senha criada: evita entrar com uma senha digitada errado.
+  String? _passwordConfirmation(String? value) {
+    if (value == null || value.isEmpty) return 'Repita a senha';
+    return value == _controller('gestorSenha').text
+        ? null
+        : 'As senhas não são iguais';
   }
+
+  static final _cnpjValidator = AppValidators.cnpj(
+    vazio: 'Preencha este campo',
+  );
+
+  /// CNPJ com dígitos verificadores, ou o CNPJ de teste só com zeros.
+  static String? _cnpj(String? value) =>
+      (value ?? '').replaceAll(RegExp(r'\D'), '') == _cnpjTeste
+      ? null
+      : _cnpjValidator(value);
 
   static String? _uf(String? value) => (value?.trim().isEmpty ?? true)
       ? 'Preencha este campo'
@@ -273,15 +294,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
   // ---- Envio ------------------------------------------------------------
 
   Map<String, dynamic> _payload() {
-    final address = {
-      'rua': _value('logradouro'),
-      'numero': _value('numero'),
-      'complemento': '',
-      'bairro': _value('bairro'),
-      'cidade': _value('cidade'),
-      'estado': _value('estado').toUpperCase(),
-      'cep': _digits('cep'),
-    };
     return {
       'gestor': {
         'nome': _value('gestorNome'),
@@ -299,19 +311,13 @@ class _OnboardingPageState extends State<OnboardingPage> {
         'cnpj': _digits('empresaCnpj'),
         'email': _value('empresaEmail'),
         'telefone': _digits('empresaTelefone'),
-        'cep': address['cep'],
-        'logradouro': address['rua'],
-        'numero': address['numero'],
-        'bairro': address['bairro'],
-        'cidade': address['cidade'],
-        'estado': address['estado'],
+        'cep': _digits('cep'),
+        'logradouro': _value('logradouro'),
+        'numero': _value('numero'),
+        'bairro': _value('bairro'),
+        'cidade': _value('cidade'),
+        'estado': _value('estado').toUpperCase(),
       },
-      'condominio': {
-        'nome': _value('condominioNome'),
-        'cnpj': _digits('condominioCnpj'),
-        'endereco': address,
-      },
-      'terminal': {'nome': _value('terminalNome')},
     };
   }
 
@@ -321,8 +327,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
       _error = null;
     });
     try {
-      final result = await _repository.onboarding(_payload());
-      final pairing = await _pair(result['terminalId']?.toString());
+      await _repository.onboarding(_payload());
+      final loggedIn = await _entrar();
       if (!mounted) return;
       // O envio acabou: o botão para de girar atrás do diálogo.
       setState(() => _loading = false);
@@ -336,10 +342,11 @@ class _OnboardingPageState extends State<OnboardingPage> {
             style: AppBrand.display(Theme.of(context).textTheme.titleLarge),
           ),
           content: Text(
-            [
-              'Empresa, condomínio e Terminal foram criados.',
-              ?pairing.message,
-            ].join('\n\n'),
+            loggedIn
+                ? 'Sua empresa foi criada. No painel, cadastre o primeiro '
+                      'condomínio e o Terminal.'
+                : 'Sua empresa foi criada. Entre com o seu CPF e a senha '
+                      'para cadastrar o primeiro condomínio e o Terminal.',
           ),
           actions: [
             FilledButton(
@@ -350,7 +357,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
         ),
       );
       if (!mounted) return;
-      if (pairing.loggedIn) {
+      if (loggedIn) {
         Navigator.pushNamedAndRemoveUntil(
           context,
           AppRoutes.dashboard,
@@ -372,60 +379,19 @@ class _OnboardingPageState extends State<OnboardingPage> {
     }
   }
 
-  /// Com código informado, entra como o gestor novo e vincula o equipamento
-  /// ao Terminal criado. Falha aqui não desfaz o cadastro: avisa e segue.
-  Future<({bool loggedIn, String? message})> _pair(String? terminalId) async {
-    final code = parsePairingCode(_value('terminalCodigo'));
-    if (code == null || terminalId == null) {
-      return (loggedIn: false, message: null);
-    }
+  /// Entra como o gestor recém-criado, para cair direto no painel. Falha aqui
+  /// não desfaz o cadastro: volta ao login.
+  Future<bool> _entrar() async {
     try {
       await (widget.login ?? _repository.client.loginAdmin)(
         _digits('gestorCpf'),
         _value('gestorSenha'),
       );
     } catch (_) {
-      return (
-        loggedIn: false,
-        message:
-            'Não foi possível parear agora. Entre no painel e pareie em Terminais.',
-      );
+      return false;
     }
     await loadBranding();
-    try {
-      await _repository.parearTerminal(terminalId, code);
-      return (loggedIn: true, message: 'O Terminal já está pareado.');
-    } catch (error) {
-      return (
-        loggedIn: true,
-        message:
-            'O Terminal não foi pareado: ${pairingErrorMessage(error)} '
-            'Você pode tentar de novo em Terminais.',
-      );
-    }
-  }
-
-  Future<void> _scanPairingCode() async {
-    final raw = await Navigator.push<String>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => const ScannerPage(
-          title: 'Parear Terminal',
-          hint: 'Aponte para o QR Code na tela do Terminal',
-        ),
-      ),
-    );
-    if (raw == null || !mounted) return;
-    final code = parsePairingCode(raw);
-    if (code == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Este QR Code não é de pareamento do Terminal.'),
-        ),
-      );
-      return;
-    }
-    setState(() => _controller('terminalCodigo').text = code);
+    return true;
   }
 
   void _goTo(int step) => setState(() {
@@ -631,10 +597,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
       'Sua empresa',
       'Digite o CNPJ: buscamos os dados na Receita Federal para você.',
     ),
-    2 => (
-      'Onde vai funcionar',
-      'O primeiro condomínio e o caixa de autoatendimento. Os outros você cadastra depois.',
-    ),
     _ => (
       'Tudo certo?',
       'Confira antes de criar. Toque em um item para corrigir.',
@@ -644,7 +606,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
   List<Widget> _stepFields() => switch (_step) {
     0 => _youStep(),
     1 => _companyStepFields(),
-    2 => _placeStep(),
     _ => _review(),
   };
 
@@ -707,10 +668,17 @@ class _OnboardingPageState extends State<OnboardingPage> {
     _field(
       'gestorSenha',
       'Crie uma senha',
-      last: true,
       secret: true,
       helper: 'Você entra com o CPF e esta senha. Pelo menos 6 caracteres.',
       validator: _password,
+      autofill: const [AutofillHints.newPassword],
+    ),
+    _field(
+      'gestorSenhaConfirmacao',
+      'Confirme a senha',
+      last: true,
+      secret: true,
+      validator: _passwordConfirmation,
       autofill: const [AutofillHints.newPassword],
     ),
   ];
@@ -722,6 +690,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
       'CNPJ não encontrado na Receita. Preencha os dados abaixo.',
     _CnpjStatus.falhou =>
       'Não foi possível consultar o CNPJ agora. Preencha os dados abaixo.',
+    _CnpjStatus.teste => 'CNPJ de teste. Preencha os dados abaixo.',
     _CnpjStatus.encontrado => null,
   };
 
@@ -730,6 +699,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
     final manual =
         _cnpjStatus == _CnpjStatus.naoEncontrado ||
         _cnpjStatus == _CnpjStatus.falhou ||
+        _cnpjStatus == _CnpjStatus.teste ||
         (found && _editarEmpresa);
     return [
       _field(
@@ -739,7 +709,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
         last: !found && !manual,
         keyboard: TextInputType.number,
         mask: MaskInputFormatter.cnpj,
-        validator: AppValidators.cnpj(vazio: 'Preencha este campo'),
+        validator: _cnpj,
         helper: _cnpjHelper,
         suffix: _cnpjStatus == _CnpjStatus.buscando
             ? _spinner
@@ -960,76 +930,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
     );
   }
 
-  List<Widget> _placeStep() {
-    final theme = Theme.of(context);
-    return [
-      _group('Condomínio', first: true),
-      _field(
-        'condominioNome',
-        'Nome do condomínio',
-        first: true,
-        capitalization: TextCapitalization.words,
-      ),
-      _field(
-        'condominioCnpj',
-        'CNPJ do condomínio (opcional)',
-        keyboard: TextInputType.number,
-        mask: MaskInputFormatter.cnpj,
-        validator: AppValidators.cnpj(opcional: true),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.xs,
-          0,
-          AppSpacing.xs,
-          AppSpacing.sm,
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(
-              Icons.place_outlined,
-              size: 18,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: Text(
-                'Usa o endereço da empresa: $_enderecoLinha',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-      _group('Terminal'),
-      _field(
-        'terminalNome',
-        'Nome do Terminal',
-        hint: 'Ex.: Portaria',
-        capitalization: TextCapitalization.words,
-      ),
-      _field(
-        'terminalCodigo',
-        'Código de pareamento (opcional)',
-        last: true,
-        hint: 'XXXX-XXXX',
-        helper:
-            'Com o Terminal ligado, leia o QR Code da tela dele ou digite o código.',
-        capitalization: TextCapitalization.characters,
-        validator: _pairingCode,
-        suffix: IconButton(
-          key: const Key('onboarding-scan'),
-          tooltip: 'Ler QR Code',
-          onPressed: _loading ? null : _scanPairingCode,
-          icon: const Icon(Icons.qr_code_scanner),
-        ),
-      ),
-    ];
-  }
-
   List<Widget> _review() {
     Widget item(
       String id,
@@ -1063,22 +963,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
         1,
       ),
       item('endereco', Icons.place_outlined, _enderecoLinha, 'Endereço', 1),
-      item(
-        'condominio',
-        Icons.apartment_outlined,
-        _value('condominioNome'),
-        'Primeiro condomínio',
-        2,
-      ),
-      item(
-        'terminal',
-        Icons.desktop_windows_outlined,
-        _value('terminalNome'),
-        parsePairingCode(_value('terminalCodigo')) == null
-            ? 'Primeiro Terminal · parear depois'
-            : 'Primeiro Terminal · código ${_value('terminalCodigo')}',
-        2,
-      ),
     ];
   }
 
