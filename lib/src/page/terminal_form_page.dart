@@ -5,6 +5,7 @@ import '../../core/formatters/app_validators.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/app_content.dart';
 import '../../core/widgets/status_badge.dart';
+import '../model/mercado_pago_repository.dart';
 import '../model/operational_repository.dart';
 import 'terminal_pairing.dart';
 
@@ -18,9 +19,15 @@ class TerminalFormPage extends StatefulWidget {
     required this.condominios,
     this.initialCondominioId,
     this.current,
+    this.mercadoPago,
+    this.mercadoPagoResumo,
   });
 
   final OperationalRepository repository;
+
+  /// Com os dois, o formulário mostra as Points livres para escolher.
+  final MercadoPagoRepository? mercadoPago;
+  final MercadoPagoResumo? mercadoPagoResumo;
   final List<CondominioAdmin> condominios;
   final String? initialCondominioId;
   final TerminalAdmin? current;
@@ -34,6 +41,10 @@ class _TerminalFormPageState extends State<TerminalFormPage> {
   late final _nome = TextEditingController(text: widget.current?.nome);
   final _codigo = TextEditingController();
   String? _condominioId;
+
+  /// Point escolhida e a que já está gravada no Terminal.
+  late String? _pointId = widget.current?.mercadoPagoTerminalId;
+  late String? _pointGravado = widget.current?.mercadoPagoTerminalId;
 
   // Se o pareamento falhar depois do cadastro, um novo "Salvar" não duplica
   // o Terminal.
@@ -74,6 +85,25 @@ class _TerminalFormPageState extends State<TerminalFormPage> {
         ipAddress: widget.current?.ipAddress,
       );
       _createdId = saved.id;
+      if (_pointId != _pointGravado && widget.mercadoPago != null) {
+        try {
+          final pointId = _pointId;
+          if (pointId == null) {
+            await widget.mercadoPago!.desvincular(saved.id);
+          } else {
+            await widget.mercadoPago!.vincular(saved.id, pointId);
+          }
+          _pointGravado = pointId;
+        } catch (error) {
+          if (mounted) {
+            setState(
+              () => _error =
+                  'Terminal salvo, mas a Point não foi ${_pointId == null ? 'desvinculada' : 'vinculada'}: ${errorMessage(error)}',
+            );
+          }
+          return;
+        }
+      }
       final code = parsePairingCode(_codigo.text);
       if (code != null) {
         try {
@@ -198,6 +228,11 @@ class _TerminalFormPageState extends State<TerminalFormPage> {
                           AppValidators.maximo(80),
                         ]),
                       ),
+                      if (widget.mercadoPagoResumo != null &&
+                          widget.mercadoPago != null) ...[
+                        const SizedBox(height: AppSpacing.section),
+                        _pointSection(widget.mercadoPagoResumo!),
+                      ],
                       const SizedBox(height: AppSpacing.section),
                       const AppSectionTitle(
                         'Pareamento',
@@ -214,6 +249,66 @@ class _TerminalFormPageState extends State<TerminalFormPage> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _pointSection(MercadoPagoResumo resumo) {
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final gravado = widget.current?.mercadoPagoTerminalId;
+    final opcoes = [
+      if (gravado != null)
+        resumo.pointPorId(gravado) ??
+            MercadoPagoPoint(id: gravado, vinculado: true),
+      ...resumo.disponiveis,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const AppSectionTitle(
+          'Maquininha Point',
+          subtitle: 'Por onde este Terminal recebe pagamentos com cartão.',
+        ),
+        if (!resumo.contaVinculada)
+          Text(
+            'Nenhuma conta Mercado Pago vinculada. Vincule na tela Mercado Pago para escolher a Point.',
+            style: muted,
+          )
+        else if (opcoes.isEmpty)
+          Text(
+            'Nenhuma Point livre na conta. Dá para vincular depois, pela lista de Terminais.',
+            style: muted,
+          )
+        else
+          DropdownButtonFormField<String?>(
+            key: const Key('terminal-point'),
+            initialValue: _pointId,
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: 'Point',
+              prefixIcon: const Icon(Icons.point_of_sale_outlined),
+              helperText: resumo.disponiveis.isEmpty
+                  ? null
+                  : '${resumo.disponiveis.length} ${resumo.disponiveis.length == 1 ? 'Point livre' : 'Points livres'} na conta.',
+            ),
+            items: [
+              const DropdownMenuItem<String?>(
+                value: null,
+                child: Text('Sem Point por enquanto'),
+              ),
+              for (final point in opcoes)
+                DropdownMenuItem<String?>(
+                  value: point.id,
+                  child: Text(point.label, overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onChanged: _saving
+                ? null
+                : (value) => setState(() => _pointId = value),
+          ),
+      ],
     );
   }
 }

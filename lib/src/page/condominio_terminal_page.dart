@@ -9,14 +9,21 @@ import '../../core/widgets/status_badge.dart';
 import '../../core/navigation/app_routes.dart';
 import '../model/app_cliente_config.dart';
 import '../model/link_entrada.dart';
+import '../model/mercado_pago_repository.dart';
 import '../model/operational_repository.dart';
 import 'condominio_form_page.dart';
+import 'point_dialogs.dart';
 import 'terminal_form_page.dart';
 import 'terminal_pairing.dart';
 
 class CondominioTerminalPage extends StatefulWidget {
-  const CondominioTerminalPage({super.key, this.repository});
+  const CondominioTerminalPage({
+    super.key,
+    this.repository,
+    this.mercadoPagoRepository,
+  });
   final OperationalRepository? repository;
+  final MercadoPagoRepository? mercadoPagoRepository;
 
   @override
   State<CondominioTerminalPage> createState() => _CondominioTerminalPageState();
@@ -24,6 +31,10 @@ class CondominioTerminalPage extends StatefulWidget {
 
 class _CondominioTerminalPageState extends State<CondominioTerminalPage> {
   late final OperationalRepository _repository;
+  late final MercadoPagoRepository _mercadoPago;
+
+  /// Sem conta ou se a consulta falhar, a lista só não mostra as Points.
+  MercadoPagoResumo _resumoMp = MercadoPagoResumo.semConta;
   bool _loading = true;
   String? _error;
   List<CondominioAdmin> _condominios = const [];
@@ -34,6 +45,7 @@ class _CondominioTerminalPageState extends State<CondominioTerminalPage> {
   void initState() {
     super.initState();
     _repository = widget.repository ?? OperationalRepository();
+    _mercadoPago = widget.mercadoPagoRepository ?? MercadoPagoRepository();
     _load();
   }
 
@@ -46,11 +58,13 @@ class _CondominioTerminalPageState extends State<CondominioTerminalPage> {
       final values = await Future.wait<dynamic>([
         _repository.condominios(),
         _repository.terminais(condominioId: _filter),
+        _mercadoPago.resumo().catchError((_) => MercadoPagoResumo.semConta),
       ]);
       if (!mounted) return;
       setState(() {
         _condominios = values[0] as List<CondominioAdmin>;
         _terminais = values[1] as List<TerminalAdmin>;
+        _resumoMp = values[2] as MercadoPagoResumo;
       });
     } catch (error) {
       if (mounted) setState(() => _error = errorMessage(error));
@@ -96,6 +110,8 @@ class _CondominioTerminalPageState extends State<CondominioTerminalPage> {
               .toList(),
           initialCondominioId: current?.condominioId ?? _filter,
           current: current,
+          mercadoPago: _mercadoPago,
+          mercadoPagoResumo: _resumoMp,
         ),
       ),
     );
@@ -112,6 +128,63 @@ class _CondominioTerminalPageState extends State<CondominioTerminalPage> {
       }
     }
   }
+
+  Future<void> _pointAction(
+    Future<void> Function() action,
+    String success,
+  ) async {
+    try {
+      await action();
+      await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(success)));
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(errorMessage(error))));
+      }
+    }
+  }
+
+  Future<void> _linkPoint(TerminalAdmin terminal) async {
+    final pointId = await escolherPoint(
+      context,
+      terminalNome: terminal.nome,
+      disponiveis: _resumoMp.disponiveis,
+    );
+    if (pointId == null) return;
+    await _pointAction(
+      () => _mercadoPago.vincular(terminal.id, pointId),
+      'Point vinculada.',
+    );
+  }
+
+  Future<void> _unlinkPoint(TerminalAdmin terminal) async {
+    final confirmed = await confirmarDesvincularPoint(
+      context,
+      pointLabel: _resumoMp.rotulo(terminal.mercadoPagoTerminalId!),
+      terminalNome: terminal.nome,
+    );
+    if (!confirmed) return;
+    await _pointAction(
+      () => _mercadoPago.desvincular(terminal.id),
+      'Point desvinculada.',
+    );
+  }
+
+  /// O que mostrar sobre a Point do Terminal, nas duas larguras.
+  String _pointText(TerminalAdmin terminal) {
+    final pointId = terminal.mercadoPagoTerminalId;
+    if (pointId != null) return _resumoMp.rotulo(pointId);
+    return _podeVincularPoint ? 'Sem Point (há Point livre)' : 'Sem Point';
+  }
+
+  bool get _podeVincularPoint =>
+      _resumoMp.contaVinculada && _resumoMp.disponiveis.isNotEmpty;
 
   Future<void> _pairTerminal(TerminalAdmin terminal) async {
     final paired = await showTerminalPairingDialog(
@@ -388,18 +461,40 @@ class _CondominioTerminalPageState extends State<CondominioTerminalPage> {
               meta: [
                 if (terminal.serialNumber?.isNotEmpty == true)
                   'Série ${terminal.serialNumber}',
-                terminal.mercadoPagoTerminalId == null
-                    ? 'Point não vinculada'
-                    : 'Point configurada',
+                _pointText(terminal),
               ].join(' · '),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   _terminalStatus(terminal),
-                  IconButton(
-                    tooltip: 'Parear Terminal',
-                    onPressed: () => _pairTerminal(terminal),
-                    icon: const Icon(Icons.qr_code_scanner),
+                  PopupMenuButton<String>(
+                    tooltip: 'Ações do Terminal',
+                    onSelected: (action) => switch (action) {
+                      'pair' => _pairTerminal(terminal),
+                      'link' => _linkPoint(terminal),
+                      'unlink' => _unlinkPoint(terminal),
+                      _ => _editTerminal(terminal),
+                    },
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(
+                        value: 'pair',
+                        child: Text('Parear Terminal'),
+                      ),
+                      if (terminal.mercadoPagoTerminalId != null)
+                        const PopupMenuItem(
+                          value: 'unlink',
+                          child: Text('Desvincular Point'),
+                        )
+                      else if (_podeVincularPoint)
+                        const PopupMenuItem(
+                          value: 'link',
+                          child: Text('Vincular Point'),
+                        ),
+                      const PopupMenuItem(
+                        value: 'edit',
+                        child: Text('Editar Terminal'),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -443,18 +538,7 @@ class _CondominioTerminalPageState extends State<CondominioTerminalPage> {
                     ),
                     DataCell(_orDash(terminal.serialNumber)),
                     DataCell(_orDash(terminal.ipAddress)),
-                    DataCell(
-                      Text(
-                        terminal.mercadoPagoTerminalId == null
-                            ? 'Não vinculada'
-                            : 'Configurada',
-                        style: terminal.mercadoPagoTerminalId == null
-                            ? TextStyle(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              )
-                            : null,
-                      ),
-                    ),
+                    DataCell(_pointCell(terminal)),
                     DataCell(_terminalStatus(terminal)),
                     DataCell(
                       Row(
@@ -478,6 +562,38 @@ class _CondominioTerminalPageState extends State<CondominioTerminalPage> {
             ],
           ),
       ],
+    );
+  }
+
+  Widget _pointCell(TerminalAdmin terminal) {
+    final theme = Theme.of(context);
+    final pointId = terminal.mercadoPagoTerminalId;
+    if (pointId != null) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(_resumoMp.rotulo(pointId)),
+          IconButton(
+            tooltip: 'Desvincular Point',
+            visualDensity: VisualDensity.compact,
+            iconSize: 18,
+            color: theme.colorScheme.onSurfaceVariant,
+            onPressed: () => _unlinkPoint(terminal),
+            icon: const Icon(Icons.link_off),
+          ),
+        ],
+      );
+    }
+    if (_podeVincularPoint) {
+      return TextButton.icon(
+        onPressed: () => _linkPoint(terminal),
+        icon: const Icon(Icons.link, size: 18),
+        label: const Text('Vincular Point'),
+      );
+    }
+    return Text(
+      'Sem Point',
+      style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
     );
   }
 

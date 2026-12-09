@@ -64,6 +64,36 @@ class MercadoPagoPoint {
       );
 }
 
+/// Conta e Points da Empresa, para as telas que mostram a maquininha de cada
+/// Terminal.
+class MercadoPagoResumo {
+  const MercadoPagoResumo({
+    required this.contaVinculada,
+    this.points = const [],
+  });
+
+  static const semConta = MercadoPagoResumo(contaVinculada: false);
+
+  final bool contaVinculada;
+  final List<MercadoPagoPoint> points;
+
+  /// Points da conta que ainda não estão em nenhum Terminal.
+  List<MercadoPagoPoint> get disponiveis =>
+      points.where((point) => !point.vinculado).toList();
+
+  MercadoPagoPoint? pointPorId(String? id) {
+    if (id == null) return null;
+    for (final point in points) {
+      if (point.id == id) return point;
+    }
+    return null;
+  }
+
+  /// Nome da Point gravada no Terminal; o id cru se ela sumiu da conta.
+  String rotulo(String pointId) =>
+      pointPorId(pointId)?.label ?? 'Point $pointId';
+}
+
 class MercadoPagoRepository {
   MercadoPagoRepository({ApiClient? client})
     : client = client ?? ApiClient.instance;
@@ -82,6 +112,13 @@ class MercadoPagoRepository {
           )
           .toList();
 
+  /// Conta e Points juntas. Sem conta vinculada, não consulta as Points.
+  Future<MercadoPagoResumo> resumo() async {
+    final setup = await status();
+    if (!setup.contaVinculada) return MercadoPagoResumo.semConta;
+    return MercadoPagoResumo(contaVinculada: true, points: await points());
+  }
+
   /// Falha da última autorização (guardada 10 min pelo backend); null se não houve.
   Future<String?> resultadoOauth() async {
     final data = await client.get('/mercado-pago/oauth/result');
@@ -94,6 +131,9 @@ class MercadoPagoRepository {
     '/terminais/$terminalId/mercado-pago',
     {'mercadoPagoTerminalId': pointId},
   );
+
+  /// Desvincula a conta da Empresa; o backend também solta as Points.
+  Future<void> desvincularConta() => client.delete('/mercado-pago/conta');
 
   Future<void> desvincular(String terminalId) =>
       client.delete('/terminais/$terminalId/mercado-pago');
