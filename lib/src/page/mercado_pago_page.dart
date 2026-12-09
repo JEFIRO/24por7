@@ -1,3 +1,4 @@
+import 'package:app_24por7/core/formatters/error_message.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -8,6 +9,7 @@ import '../../core/widgets/async_state.dart';
 import '../../core/widgets/status_badge.dart';
 import '../model/mercado_pago_repository.dart';
 import '../model/operational_repository.dart';
+import 'point_dialogs.dart';
 
 class MercadoPagoPage extends StatefulWidget {
   const MercadoPagoPage({
@@ -23,7 +25,8 @@ class MercadoPagoPage extends StatefulWidget {
   State<MercadoPagoPage> createState() => _MercadoPagoPageState();
 }
 
-class _MercadoPagoPageState extends State<MercadoPagoPage> {
+class _MercadoPagoPageState extends State<MercadoPagoPage>
+    with WidgetsBindingObserver {
   late final MercadoPagoRepository _repository =
       widget.repository ?? MercadoPagoRepository();
   late final OperationalRepository _operationalRepository =
@@ -35,10 +38,47 @@ class _MercadoPagoPageState extends State<MercadoPagoPage> {
   bool _working = false;
   String? _error;
 
+  /// Ligado ao abrir a autorização no navegador: ao voltar ao app, atualiza.
+  bool _aguardandoOauth = false;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !_aguardandoOauth) return;
+    _aguardandoOauth = false;
+    _voltouDoMercadoPago();
+  }
+
+  Future<void> _voltouDoMercadoPago() async {
+    await _load();
+    if (!mounted || _setup == null) return;
+    String? falha;
+    try {
+      falha = await _repository.resultadoOauth();
+    } catch (_) {
+      // Sem o resultado, a tela atualizada já mostra se a conta vinculou.
+    }
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    if (falha != null) {
+      messenger.showSnackBar(SnackBar(content: Text(falha)));
+    } else if (_setup!.contaVinculada) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Conta Mercado Pago vinculada.')),
+      );
+    }
   }
 
   Future<void> _load() async {
@@ -59,7 +99,7 @@ class _MercadoPagoPageState extends State<MercadoPagoPage> {
         _points = points;
       });
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) setState(() => _error = errorMessage(error));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -71,107 +111,115 @@ class _MercadoPagoPageState extends State<MercadoPagoPage> {
       final uri = await _repository.oauthUrl();
       final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!opened) throw Exception('Não foi possível abrir o Mercado Pago');
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Conclua a autorização no navegador e atualize esta tela.',
-          ),
-        ),
-      );
+      _aguardandoOauth = true;
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(error.toString())));
+        ).showSnackBar(SnackBar(content: Text(errorMessage(error))));
       }
     } finally {
       if (mounted) setState(() => _working = false);
     }
   }
 
-  Future<void> _configurePoint() async {
-    final available = _points.where((point) => !point.vinculado).toList();
-    if (_terminals.isEmpty || available.isEmpty) return;
-    String? terminalId = _terminals.first.id;
-    String? pointId = available.first.id;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Vincular Point ao Terminal'),
-          content: SizedBox(
-            width: 520,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<String>(
-                  initialValue: terminalId,
-                  decoration: const InputDecoration(labelText: 'Terminal'),
-                  items: _terminals
-                      .map(
-                        (terminal) => DropdownMenuItem(
-                          value: terminal.id,
-                          child: Text(terminal.nome),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (value) =>
-                      setDialogState(() => terminalId = value),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                DropdownButtonFormField<String>(
-                  initialValue: pointId,
-                  decoration: const InputDecoration(labelText: 'Point'),
-                  items: available
-                      .map(
-                        (point) => DropdownMenuItem(
-                          value: point.id,
-                          child: Text(
-                            point.externalPosId ?? point.posId ?? point.id,
-                          ),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (value) => setDialogState(() => pointId = value),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Vincular'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (confirmed != true || terminalId == null || pointId == null) return;
+  /// Roda uma ação de vínculo, recarrega a tela e avisa o resultado.
+  Future<void> _run(Future<void> Function() action, String success) async {
     setState(() => _working = true);
     try {
-      await _repository.vincular(terminalId!, pointId!);
+      await action();
+      await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(success)));
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(errorMessage(error))));
+      }
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  List<MercadoPagoPoint> get _available =>
+      _points.where((point) => !point.vinculado).toList();
+
+  Future<void> _linkPoint(TerminalAdmin terminal) async {
+    final pointId = await escolherPoint(
+      context,
+      terminalNome: terminal.nome,
+      disponiveis: _available,
+    );
+    if (pointId == null) return;
+    await _run(
+      () => _repository.vincular(terminal.id, pointId),
+      'Point vinculada.',
+    );
+  }
+
+  Future<void> _unlinkPoint(TerminalAdmin terminal) async {
+    final confirmed = await confirmarDesvincularPoint(
+      context,
+      pointLabel: _pointLabel(terminal.mercadoPagoTerminalId!),
+      terminalNome: terminal.nome,
+    );
+    if (!confirmed) return;
+    await _run(
+      () => _repository.desvincular(terminal.id),
+      'Point desvinculada.',
+    );
+  }
+
+  Future<void> _unlinkAccount() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Desvincular conta Mercado Pago?'),
+        content: const Text(
+          'Os Terminais deixam de receber pagamentos pela maquininha e todas as Points são desvinculadas. Você pode vincular uma conta de novo depois.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Desvincular'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    setState(() => _working = true);
+    try {
+      await _repository.desvincularConta();
       await _load();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Point vinculada ao Terminal.')),
+          const SnackBar(content: Text('Conta Mercado Pago desvinculada.')),
         );
       }
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(error.toString())));
+        ).showSnackBar(SnackBar(content: Text(errorMessage(error))));
       }
     } finally {
       if (mounted) setState(() => _working = false);
     }
   }
 
+  @override
   @override
   Widget build(BuildContext context) => _loading
       ? const AppLoadingState(
@@ -185,42 +233,28 @@ class _MercadoPagoPageState extends State<MercadoPagoPage> {
           child: ListView(children: [AppContent(child: _content())]),
         );
 
-  String _terminalName(String? id) {
-    if (id == null) return '—';
-    for (final terminal in _terminals) {
-      if (terminal.id == id) return terminal.nome;
+  String _pointLabel(String pointId) {
+    for (final point in _points) {
+      if (point.id == pointId) return point.label;
     }
-    return id;
+    return 'Point $pointId';
   }
 
   Widget _content() {
     final setup = _setup!;
     final theme = Theme.of(context);
-    final mobile = AppBreakpoints.isMobile(context);
-    final canLink =
-        !_working &&
-        _terminals.isNotEmpty &&
-        _points.any((point) => !point.vinculado);
-    final withoutPoint = _terminals
-        .where((terminal) => terminal.mercadoPagoTerminalId == null)
-        .toList();
+    final muted = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final available = _available;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         AppPageHeader(
           title: 'Mercado Pago',
-          subtitle:
-              'A conta pertence à Empresa; cada maquininha é vinculada a um Terminal.',
+          subtitle: 'Receba com cartão pela maquininha Point de cada Terminal.',
           onRefresh: _load,
           refreshing: _loading || _working,
-          actions: [
-            if (setup.contaVinculada)
-              FilledButton.icon(
-                onPressed: canLink ? _configurePoint : null,
-                icon: const Icon(Icons.link, size: 18),
-                label: const Text('Vincular Point'),
-              ),
-          ],
         ),
         const SizedBox(height: AppSpacing.xl),
         if (!setup.contaVinculada)
@@ -228,7 +262,7 @@ class _MercadoPagoPageState extends State<MercadoPagoPage> {
             icon: Icons.account_balance_wallet_outlined,
             title: 'Vincule a conta para habilitar pagamentos',
             message:
-                'Você será levado ao Mercado Pago para autorizar. Depois, volte e atualize esta tela.',
+                'Você será levado ao Mercado Pago para autorizar. Ao voltar, esta tela se atualiza sozinha.',
             action: FilledButton(
               onPressed: _working ? null : _oauth,
               child: const Text('Vincular conta'),
@@ -238,93 +272,113 @@ class _MercadoPagoPageState extends State<MercadoPagoPage> {
           AppListRow(
             leading: const AppIconWell(Icons.account_balance_wallet_outlined),
             title: 'Conta Mercado Pago',
-            meta: 'Vinculada à Empresa',
-            trailing: const AppStatusBadge(
-              label: 'Vinculada',
-              tone: AppStatusTone.success,
-            ),
-          ),
-          AppListRow(
-            leading: const AppIconWell(Icons.point_of_sale_outlined),
-            title: 'Maquininhas Point',
-            meta:
-                '${setup.quantidadeMaquininhasVinculadas} de ${setup.quantidadeTerminais} Terminais com Point',
-            trailing: setup.maquininhaVinculada
-                ? const AppStatusBadge(
-                    label: 'Configurado',
-                    tone: AppStatusTone.success,
-                  )
-                : const AppStatusBadge(
-                    label: 'Pendente',
-                    tone: AppStatusTone.warning,
+            meta: 'Os pagamentos de todos os Terminais caem nesta conta.',
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const AppStatusBadge(
+                  label: 'Vinculada',
+                  tone: AppStatusTone.success,
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                TextButton.icon(
+                  onPressed: _working ? null : _unlinkAccount,
+                  style: TextButton.styleFrom(
+                    foregroundColor: theme.colorScheme.error,
                   ),
+                  icon: const Icon(Icons.link_off, size: 18),
+                  label: const Text('Desvincular'),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: AppSpacing.xxl),
-          const AppSectionTitle('Maquininhas Point'),
-          if (_points.isEmpty)
+          AppSectionTitle(
+            'Terminais',
+            subtitle: _terminals.isEmpty
+                ? null
+                : '${setup.quantidadeMaquininhasVinculadas} de ${_terminals.length} com Point. Cada Terminal recebe por uma Point.',
+          ),
+          if (_terminals.isEmpty)
             Text(
-              'Nenhuma Point retornada pelo Mercado Pago. Confirme se a maquininha está cadastrada na conta vinculada.',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+              'Nenhum Terminal cadastrado. Cadastre em Condomínios e Terminais e volte aqui para escolher a Point.',
+              style: muted,
             )
-          else if (mobile)
-            for (final point in _points)
-              AppListRow(
-                title: point.externalPosId ?? point.posId ?? point.id,
-                meta: point.vinculado
-                    ? 'Terminal ${_terminalName(point.terminalInternoId)}'
-                    : 'Sem Terminal',
-                trailing: _pointBadge(point),
-              )
           else
-            AppTable(
-              columns: const [
-                DataColumn(label: Text('Point')),
-                DataColumn(label: Text('Loja')),
-                DataColumn(label: Text('Modo')),
-                DataColumn(label: Text('Terminal')),
-                DataColumn(label: Text('Status')),
-              ],
-              rows: [
-                for (final point in _points)
-                  DataRow(
-                    cells: [
-                      DataCell(
-                        Text(
-                          point.externalPosId ?? point.posId ?? point.id,
-                          style: theme.textTheme.titleSmall,
-                        ),
-                      ),
-                      DataCell(Text(point.store ?? '—')),
-                      DataCell(Text(point.operationMode ?? '—')),
-                      DataCell(Text(_terminalName(point.terminalInternoId))),
-                      DataCell(_pointBadge(point)),
-                    ],
-                  ),
-              ],
-            ),
-          if (withoutPoint.isNotEmpty) ...[
+            for (final terminal in _terminals)
+              _terminalRow(terminal, available),
+          if (_points.isEmpty) ...[
             const SizedBox(height: AppSpacing.xl),
-            AppBanner(
-              tone: AppStatusTone.info,
-              message: withoutPoint.length == 1
-                  ? '${withoutPoint.first.nome} ainda não tem Point vinculada.'
-                  : '${withoutPoint.length} Terminais ainda não têm Point vinculada.',
-              action: canLink
-                  ? TextButton(
-                      onPressed: _configurePoint,
-                      child: const Text('Vincular'),
-                    )
-                  : null,
+            const AppBanner(
+              tone: AppStatusTone.warning,
+              message:
+                  'O Mercado Pago não retornou nenhuma Point nesta conta. Confirme se a maquininha está cadastrada na conta vinculada e atualize.',
             ),
+          ] else if (available.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xxl),
+            const AppSectionTitle(
+              'Points livres',
+              subtitle: 'Estão na conta, mas ainda sem Terminal.',
+            ),
+            for (final point in available)
+              AppListRow(
+                leading: const AppIconWell(Icons.point_of_sale_outlined),
+                title: point.label,
+                meta: point.store == null ? null : 'Loja ${point.store}',
+                trailing: const AppStatusBadge(
+                  label: 'Livre',
+                  tone: AppStatusTone.info,
+                ),
+              ),
           ],
         ],
       ],
     );
   }
 
-  static AppStatusBadge _pointBadge(MercadoPagoPoint point) => point.vinculado
-      ? const AppStatusBadge(label: 'Vinculada', tone: AppStatusTone.success)
-      : const AppStatusBadge(label: 'Disponível', tone: AppStatusTone.info);
+  Widget _terminalRow(
+    TerminalAdmin terminal,
+    List<MercadoPagoPoint> available,
+  ) {
+    final pointId = terminal.mercadoPagoTerminalId;
+    final Widget action;
+    if (pointId != null) {
+      action = IconButton(
+        tooltip: 'Desvincular Point',
+        color: Theme.of(context).colorScheme.error,
+        onPressed: _working ? null : () => _unlinkPoint(terminal),
+        icon: const Icon(Icons.link_off),
+      );
+    } else {
+      action = TextButton.icon(
+        onPressed: _working || available.isEmpty
+            ? null
+            : () => _linkPoint(terminal),
+        icon: const Icon(Icons.link, size: 18),
+        label: const Text('Vincular Point'),
+      );
+    }
+    return AppListRow(
+      leading: AppIconWell(
+        pointId != null ? Icons.point_of_sale : Icons.point_of_sale_outlined,
+      ),
+      title: terminal.nome,
+      meta: pointId != null
+          ? _pointLabel(pointId)
+          : available.isEmpty
+          ? 'Nenhuma Point livre na conta'
+          : null,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (pointId == null)
+            const AppStatusBadge(
+              label: 'Sem Point',
+              tone: AppStatusTone.warning,
+            ),
+          action,
+        ],
+      ),
+    );
+  }
 }

@@ -1,5 +1,7 @@
+import 'package:app_24por7/core/formatters/error_message.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/widgets/app_form_dialog.dart';
 import '../../core/widgets/app_feedback.dart';
 import '../../core/theme/app_tokens.dart';
 import '../model/api_client.dart';
@@ -22,7 +24,7 @@ String? parsePairingCode(String? raw) {
 
 /// Mensagens dos erros de pareamento do backend.
 String pairingErrorMessage(Object error) {
-  if (error is! ApiException) return error.toString();
+  if (error is! ApiException) return errorMessage(error);
   return switch (error.code) {
     'PAIRING_CODE_INVALID' =>
       'Código inválido ou expirado. Confira o código na tela do Terminal.',
@@ -112,7 +114,7 @@ Future<bool?> showTerminalPairingDialog(
   BuildContext context, {
   required OperationalRepository repository,
   required TerminalAdmin terminal,
-}) => showDialog<bool>(
+}) => showAppForm<bool>(
   context: context,
   builder: (_) =>
       _TerminalPairingDialog(repository: repository, terminal: terminal),
@@ -165,7 +167,7 @@ class _TerminalPairingDialogState extends State<_TerminalPairingDialog> {
   @override
   Widget build(BuildContext context) {
     final paired = widget.terminal.serialNumber?.isNotEmpty == true;
-    return AlertDialog(
+    return AppFormDialog(
       title: Text('Parear ${widget.terminal.nome}'),
       content: SizedBox(
         width: 480,

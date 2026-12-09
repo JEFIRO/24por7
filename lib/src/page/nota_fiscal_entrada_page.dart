@@ -1,3 +1,4 @@
+import 'package:app_24por7/core/formatters/error_message.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
@@ -58,7 +59,7 @@ class _NotaFiscalEntradaPageState extends State<NotaFiscalEntradaPage> {
     try {
       await action();
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) setState(() => _error = errorMessage(error));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -103,7 +104,7 @@ class _NotaFiscalEntradaPageState extends State<NotaFiscalEntradaPage> {
         allowedExtensions: const ['xml'],
       );
     } catch (error) {
-      setState(() => _error = error.toString());
+      setState(() => _error = errorMessage(error));
       return;
     }
     if (file == null || !mounted) return;
@@ -142,21 +143,35 @@ class _NotaFiscalEntradaPageState extends State<NotaFiscalEntradaPage> {
   Future<void> _editar(NotaFiscalItem item) async {
     final nota = _nota;
     if (nota == null || nota.concluida) return;
+    // Sem o catálogo não dá para vincular: avisa e deixa tentar de novo em
+    // vez de abrir o editor com a lista vazia.
     if (_catalogo == null) {
       try {
-        _catalogo = await (widget.produtos ?? ProdutoRepository().listar)();
+        _catalogo =
+            await (widget.produtos ?? ProdutoRepository().listarTodos)();
       } catch (_) {
-        _catalogo = const [];
+        if (mounted) {
+          setState(
+            () => _error =
+                'Não foi possível carregar o catálogo de produtos. '
+                'Confira a conexão e toque no item de novo.',
+          );
+        }
+        return;
       }
     }
+    // Categorias só servem para criar produto; uma falha aqui não bloqueia o
+    // vínculo e é tentada de novo no próximo item.
+    List<CategoriaProduto> categorias;
     try {
-      _categorias ??= (await CategoriaProdutoRepository(
+      categorias = _categorias ??= (await CategoriaProdutoRepository(
         client: _repository.client,
       ).listar()).ativas;
     } catch (_) {
-      _categorias = const [];
+      categorias = const [];
     }
     if (!mounted) return;
+    setState(() => _error = null);
     final ajuste = await showModalBottomSheet<_Ajuste>(
       context: context,
       isScrollControlled: true,
@@ -164,7 +179,7 @@ class _NotaFiscalEntradaPageState extends State<NotaFiscalEntradaPage> {
       builder: (_) => _ItemEditor(
         item: item,
         catalogo: _catalogo!,
-        categorias: _categorias!,
+        categorias: categorias,
         naoReduzirPreco: nota.naoReduzirPreco,
       ),
     );

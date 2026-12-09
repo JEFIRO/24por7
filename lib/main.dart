@@ -6,18 +6,28 @@ import 'package:app_24por7/core/theme/branding_config.dart';
 import 'package:app_24por7/core/widgets/brand_logo.dart';
 import 'package:app_24por7/src/model/api_client.dart';
 import 'package:app_24por7/src/model/empresa_branding.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:timezone/data/latest.dart' as tz;
 
 Future<void> main() async {
+  // URLs sem `#` na web (`/convite-equipe?token=...`, `/equipe`); o hosting
+  // devolve o index.html para qualquer caminho, então F5 funciona.
+  usePathUrlStrategy();
   WidgetsFlutterBinding.ensureInitialized();
   // Continua o splash nativo, com o logo parado, enquanto a inicialização
   // ocupa a thread de interface: girar aqui sairia travado.
   runApp(const _Splash(spin: false));
   await dotenv.load(fileName: '.env', isOptional: true);
+  // Build de release sem API_URL tentaria o localhost do próprio aparelho.
+  if (kReleaseMode && ApiClient.configuredBaseUrl == null) {
+    runApp(const _MissingApiUrl());
+    return;
+  }
   tz.initializeTimeZones();
   await initializeDateFormatting('pt_BR');
   await ApiClient.instance.restoreSession();
@@ -53,6 +63,8 @@ class MyApp extends StatelessWidget {
         title: branding.displayName,
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light(),
+        darkTheme: AppTheme.dark(),
+        themeMode: ThemeMode.system,
         locale: const Locale('pt', 'BR'),
         supportedLocales: const [Locale('pt', 'BR')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -70,13 +82,41 @@ class _Splash extends StatelessWidget {
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.ltr,
     child: ColoredBox(
-      color: AppTheme.background,
+      // Antes do MaterialApp não há Theme: segue o modo do sistema direto.
+      color:
+          WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+              Brightness.dark
+          ? darkScheme.surface
+          : lightScheme.surface,
       child: Center(
         child: BrandLogo(
           size: 160,
           animated: spin,
           cycles: 1,
           turnDuration: AppMotion.splashMin,
+        ),
+      ),
+    ),
+  );
+}
+
+class _MissingApiUrl extends StatelessWidget {
+  const _MissingApiUrl();
+
+  @override
+  Widget build(BuildContext context) => const Directionality(
+    textDirection: TextDirection.ltr,
+    child: ColoredBox(
+      color: Color(0xFFFFFFFF),
+      child: Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'Este aplicativo foi gerado sem o endereço do servidor.\n'
+            'Gere a build de novo informando --dart-define=API_URL=...',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Color(0xFF1A1A1A), fontSize: 16),
+          ),
         ),
       ),
     ),

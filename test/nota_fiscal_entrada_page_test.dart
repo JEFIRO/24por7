@@ -346,4 +346,46 @@ void main() {
     // 36,00 por caixa / 12 = 3,00 + 30% de Bebidas.
     expect(preco, '3,90');
   });
+
+  testWidgets('falha no catálogo avisa e deixa tentar de novo', (tester) async {
+    tester.view.physicalSize = const Size(1280, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var tentativas = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: NotaFiscalEntradaPage(
+          repository: _FakeRepository(),
+          produtos: () async {
+            if (++tentativas == 1) throw const ApiException('offline');
+            return const [];
+          },
+        ),
+      ),
+    );
+
+    await tester.enterText(find.byType(TextField), _chave);
+    await tester.tap(find.text('Consultar chave'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Abrir'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('nfe-item-1')));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Não foi possível carregar o catálogo'),
+      findsOneWidget,
+    );
+    expect(find.widgetWithText(TextField, 'Preço de venda'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('nfe-item-1')));
+    await tester.pumpAndSettle();
+    expect(tentativas, 2);
+    expect(
+      find.textContaining('Não foi possível carregar o catálogo'),
+      findsNothing,
+    );
+    expect(find.widgetWithText(TextField, 'Preço de venda'), findsOneWidget);
+  });
 }

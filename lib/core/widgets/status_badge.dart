@@ -57,13 +57,18 @@ class AppStatusBadge extends StatelessWidget {
             Icon(icon, size: 16, color: foreground),
             const SizedBox(width: AppSpacing.xs),
           ],
-          Text(
-            label,
-            maxLines: 1,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: foreground,
-              fontWeight: FontWeight.w700,
-              letterSpacing: .5,
+          // Com fonte grande do sistema, corta com reticências em vez de
+          // estourar o espaço de quem contém o badge.
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: foreground,
+                fontWeight: FontWeight.w700,
+                letterSpacing: .5,
+              ),
             ),
           ),
         ],

@@ -1,5 +1,7 @@
+import 'package:app_24por7/core/formatters/error_message.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/widgets/app_form_dialog.dart';
 import '../../core/widgets/app_refresh.dart';
 import '../../core/widgets/app_feedback.dart';
 import '../../core/formatters/app_formatters.dart';
@@ -45,7 +47,7 @@ class _InventarioListPageState extends State<InventarioListPage> {
       final data = await _repository.listar(status: _status);
       if (mounted) setState(() => _itens = data);
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) setState(() => _error = errorMessage(error));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -221,10 +223,10 @@ Future<bool> iniciarInventario(
   bool cega = false;
   final descricao = TextEditingController();
   final formKey = GlobalKey<FormState>();
-  final criar = await showDialog<bool>(
+  final criar = await showAppForm<bool>(
     context: context,
     builder: (context) => StatefulBuilder(
-      builder: (context, setLocal) => AlertDialog(
+      builder: (context, setLocal) => AppFormDialog(
         title: const Text('Novo inventário'),
         content: SizedBox(
           width: 440,
@@ -308,7 +310,7 @@ Future<bool> iniciarInventario(
     if (context.mounted) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(error.toString())));
+      ).showSnackBar(SnackBar(content: Text(errorMessage(error))));
     }
     return false;
   }

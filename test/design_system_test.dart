@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'package:app_24por7/core/formatters/app_formatters.dart';
 import 'package:app_24por7/core/theme/app_theme.dart';
 import 'package:app_24por7/core/theme/branding_config.dart';
+import 'package:app_24por7/core/widgets/app_polling.dart';
 import 'package:app_24por7/core/widgets/async_state.dart';
 import 'package:app_24por7/src/page/home_page.dart';
 import 'package:flutter/material.dart';
@@ -95,5 +97,87 @@ void main() {
           .first,
     );
     expect(find.text('INTEGRAÇÕES'), findsOneWidget);
+  });
+
+  test('tema escuro remapeia os papéis e mantém a marca', () {
+    final dark = AppTheme.dark();
+    final colors = dark.extension<AppThemeColors>()!;
+    expect(dark.brightness, Brightness.dark);
+    expect(dark.colorScheme.surface, darkScheme.surface);
+    expect(dark.scaffoldBackgroundColor, darkScheme.surface);
+    expect(dark.appBarTheme.backgroundColor, darkScheme.surface);
+    expect(colors.successSoft, isNot(AppColors.successSoft));
+    expect(colors.brand, AppTheme.light().extension<AppThemeColors>()!.brand);
+    expect(dark.colorScheme.tertiary, lightScheme.tertiary);
+  });
+
+  testWidgets('segue o modo escuro do sistema', (tester) async {
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    late ColorScheme scheme;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        darkTheme: AppTheme.dark(),
+        themeMode: ThemeMode.system,
+        home: Builder(
+          builder: (context) {
+            scheme = Theme.of(context).colorScheme;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    expect(scheme.surface, darkScheme.surface);
+  });
+
+  testWidgets('polling para em segundo plano e atualiza ao voltar', (
+    tester,
+  ) async {
+    var ticks = 0;
+    final polling = AppPolling(
+      interval: const Duration(seconds: 20),
+      onTick: () => ticks++,
+    );
+
+    await tester.pump(const Duration(seconds: 20));
+    expect(ticks, 1);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    expect(polling.active, isFalse);
+    await tester.pump(const Duration(minutes: 2));
+    expect(ticks, 1);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    expect(ticks, 2);
+    expect(polling.active, isTrue);
+    polling.dispose();
+    expect(polling.active, isFalse);
+  });
+
+  testWidgets('polling não sobrepõe atualizações ainda em andamento', (
+    tester,
+  ) async {
+    var started = 0;
+    final pending = Completer<void>();
+    final polling = AppPolling(
+      interval: const Duration(seconds: 20),
+      onTick: () {
+        started++;
+        return pending.future;
+      },
+    );
+
+    await tester.pump(const Duration(seconds: 20));
+    await tester.pump(const Duration(seconds: 20));
+    expect(started, 1);
+
+    pending.complete();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 20));
+    expect(started, 2);
+    polling.dispose();
   });
 }

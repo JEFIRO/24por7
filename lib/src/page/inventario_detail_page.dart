@@ -1,5 +1,7 @@
+import 'package:app_24por7/core/formatters/error_message.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/widgets/app_form_dialog.dart';
 import '../../core/formatters/app_validators.dart';
 import '../../core/formatters/quantity_input_formatter.dart';
 import '../../core/widgets/app_feedback.dart';
@@ -51,7 +53,7 @@ class _InventarioDetailPageState extends State<InventarioDetailPage> {
       final value = await _repository.buscar(widget.inventarioId);
       if (mounted) setState(() => _inventario = value);
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) setState(() => _error = errorMessage(error));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -63,9 +65,9 @@ class _InventarioDetailPageState extends State<InventarioDetailPage> {
     );
     final motivo = TextEditingController(text: item.motivoAjuste ?? '');
     final formKey = GlobalKey<FormState>();
-    final confirmar = await showDialog<bool>(
+    final confirmar = await showAppForm<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => AppFormDialog(
         title: Text(item.nome),
         content: SizedBox(
           width: 400,
@@ -147,7 +149,7 @@ class _InventarioDetailPageState extends State<InventarioDetailPage> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(error.toString())));
+        ).showSnackBar(SnackBar(content: Text(errorMessage(error))));
       }
     }
   }
@@ -163,14 +165,26 @@ class _InventarioDetailPageState extends State<InventarioDetailPage> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(error.toString())));
+        ).showSnackBar(SnackBar(content: Text(errorMessage(error))));
       }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
 
+  // Guardado até mudar o inventário, a busca ou o filtro: a lista sob
+  // demanda lê um item por vez e não pode refiltrar tudo a cada linha.
+  (Inventario?, String, String)? _filtradosChave;
+  List<InventarioItem> _filtradosCache = const [];
+
   List<InventarioItem> get _filtrados {
+    final chave = (_inventario, _busca, _filtro);
+    if (chave == _filtradosChave) return _filtradosCache;
+    _filtradosChave = chave;
+    return _filtradosCache = _filtrar();
+  }
+
+  List<InventarioItem> _filtrar() {
     final items = _inventario?.itens ?? const <InventarioItem>[];
     return items.where((item) {
       final termo = _busca.toLowerCase();
@@ -283,70 +297,96 @@ class _InventarioDetailPageState extends State<InventarioDetailPage> {
               title: 'Inventário não encontrado',
               message: 'Ele pode ter sido removido. Volte à lista.',
             )
-          : ListView(
-              children: [
-                AppContent(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _Resumo(inventario),
-                      if (inventario.status == 'COM_CONFLITO') ...[
-                        const SizedBox(height: AppSpacing.lg),
-                        const AppBanner(
-                          tone: AppStatusTone.critical,
-                          message:
-                              'O estoque mudou durante a contagem. Reconte os itens marcados como conflito.',
-                        ),
-                      ],
-                      const SizedBox(height: AppSpacing.xl),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 520),
-                        child: AppSearchField(
-                          hintText: 'Nome, SKU ou código de barras',
-                          onChanged: (value) => setState(() => _busca = value),
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      Wrap(
-                        spacing: AppSpacing.sm,
-                        runSpacing: AppSpacing.sm,
-                        children: [
-                          for (final entry in _filtros.entries)
-                            ChoiceChip(
-                              label: Text(
-                                '${entry.value} ${_count(entry.key)}',
-                              ),
-                              selected: _filtro == entry.key,
-                              onSelected: (_) =>
-                                  setState(() => _filtro = entry.key),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                      if (_filtrados.isEmpty)
-                        const AppEmptyState(
-                          icon: Icons.filter_alt_off_outlined,
-                          title: 'Nenhum item neste filtro',
-                          message: 'Escolha outro filtro ou limpe a busca.',
-                        )
-                      else if (mobile)
-                        for (final item in _filtrados)
-                          AppListRow(
-                            title: item.nome,
-                            meta: [
-                              'SKU ${item.codigoInterno}',
-                              'Contado: ${item.quantidadeContada?.fixedScale(3).replaceAll('.', ',') ?? 'pendente'}',
-                            ].join(' · '),
-                            trailing: _itemBadge(item),
-                            onTap: _canCount(inventario, item)
-                                ? () => _contar(item)
-                                : null,
+          // A contagem no celular pode ter centenas de itens: as linhas são
+          // construídas sob demanda (SliverList.builder), não todas de uma vez.
+          : CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: AppContent(
+                    padding: mobile
+                        ? const EdgeInsets.fromLTRB(
+                            AppSpacing.lg,
+                            AppSpacing.lg,
+                            AppSpacing.lg,
+                            0,
                           )
-                      else
-                        _table(inventario),
-                    ],
+                        : null,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _Resumo(inventario),
+                        if (inventario.status == 'COM_CONFLITO') ...[
+                          const SizedBox(height: AppSpacing.lg),
+                          const AppBanner(
+                            tone: AppStatusTone.critical,
+                            message:
+                                'O estoque mudou durante a contagem. Reconte os itens marcados como conflito.',
+                          ),
+                        ],
+                        const SizedBox(height: AppSpacing.xl),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 520),
+                          child: AppSearchField(
+                            hintText: 'Nome, SKU ou código de barras',
+                            onChanged: (value) =>
+                                setState(() => _busca = value),
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        Wrap(
+                          spacing: AppSpacing.sm,
+                          runSpacing: AppSpacing.sm,
+                          children: [
+                            for (final entry in _filtros.entries)
+                              ChoiceChip(
+                                label: Text(
+                                  '${entry.value} ${_count(entry.key)}',
+                                ),
+                                selected: _filtro == entry.key,
+                                onSelected: (_) =>
+                                    setState(() => _filtro = entry.key),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                        if (_filtrados.isEmpty)
+                          const AppEmptyState(
+                            icon: Icons.filter_alt_off_outlined,
+                            title: 'Nenhum item neste filtro',
+                            message: 'Escolha outro filtro ou limpe a busca.',
+                          )
+                        else if (!mobile)
+                          _table(inventario),
+                      ],
+                    ),
                   ),
                 ),
+                if (mobile && _filtrados.isNotEmpty)
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.lg,
+                      0,
+                      AppSpacing.lg,
+                      AppSpacing.lg,
+                    ),
+                    sliver: SliverList.builder(
+                      itemCount: _filtrados.length,
+                      itemBuilder: (context, i) {
+                        final item = _filtrados[i];
+                        return AppListRow(
+                          title: item.nome,
+                          meta: [
+                            'SKU ${item.codigoInterno}',
+                            'Contado: ${item.quantidadeContada?.fixedScale(3).replaceAll('.', ',') ?? 'pendente'}',
+                          ].join(' · '),
+                          trailing: _itemBadge(item),
+                          onTap: _canCount(inventario, item)
+                              ? () => _contar(item)
+                              : null,
+                        );
+                      },
+                    ),
+                  ),
               ],
             ),
     );

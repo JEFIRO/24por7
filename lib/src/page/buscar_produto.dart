@@ -1,3 +1,4 @@
+import 'package:app_24por7/core/formatters/error_message.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_tokens.dart';
@@ -46,7 +47,7 @@ class _BuscarProdutoState extends State<BuscarProduto> {
       final product = await _repository.buscarPorCodigo(codigo.trim());
       if (mounted) setState(() => _produto = product);
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) setState(() => _error = errorMessage(error));
     } finally {
       if (mounted) setState(() => _loading = false);
     }

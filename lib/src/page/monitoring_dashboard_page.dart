@@ -1,7 +1,9 @@
+import 'package:app_24por7/core/formatters/error_message.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../core/widgets/app_polling.dart';
 import '../../core/widgets/app_refresh.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/widgets/app_content.dart';
@@ -56,7 +58,7 @@ class _MonitoringDashboardPageState extends State<MonitoringDashboardPage> {
   late final TerminalTelemetryRepository _repository =
       widget.repository ?? TerminalTelemetryRepository();
   MonitoringDashboard? _dashboard;
-  Timer? _polling;
+  AppPolling? _polling;
   bool _loading = true;
   bool _refreshing = false;
   String? _error;
@@ -68,15 +70,16 @@ class _MonitoringDashboardPageState extends State<MonitoringDashboardPage> {
   void initState() {
     super.initState();
     _load();
-    _polling = Timer.periodic(
-      const Duration(seconds: 20),
-      (_) => _load(silent: true),
+    // Pausa em segundo plano; ao voltar, atualiza na hora.
+    _polling = AppPolling(
+      interval: const Duration(seconds: 20),
+      onTick: () => _load(silent: true),
     );
   }
 
   @override
   void dispose() {
-    _polling?.cancel();
+    _polling?.dispose();
     super.dispose();
   }
 
@@ -106,7 +109,7 @@ class _MonitoringDashboardPageState extends State<MonitoringDashboardPage> {
       });
     } catch (error) {
       if (mounted && (!silent || _dashboard == null)) {
-        setState(() => _error = error.toString());
+        setState(() => _error = errorMessage(error));
       }
     } finally {
       _refreshing = false;

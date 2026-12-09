@@ -82,18 +82,32 @@ class EstoqueRepository {
           .toList();
 
   Future<List<Produto>> listarProdutos() async {
-    final items = <Produto>[];
-    for (var page = 0; ; page++) {
-      final data = await client.get(
-        '/estoque-empresa/produtos',
-        query: {'page': '$page', 'size': '100', 'sort': 'nome,asc'},
-      );
-      final result = AdminPage.fromJson(
-        Map<String, dynamic>.from(data as Map),
-        Produto.fromJson,
-      );
-      items.addAll(result.items);
-      if (result.items.isEmpty || page + 1 >= result.totalPages) return items;
+    Future<AdminPage<Produto>> pagina(int page) async => AdminPage.fromJson(
+      Map<String, dynamic>.from(
+        await client.get(
+              '/estoque-empresa/produtos',
+              query: {'page': '$page', 'size': '100', 'sort': 'nome,asc'},
+            )
+            as Map,
+      ),
+      Produto.fromJson,
+    );
+    // A primeira página diz quantas existem; as demais vêm juntas.
+    final primeira = await pagina(0);
+    final demais = await Future.wait([
+      for (var page = 1; page < primeira.totalPages; page++) pagina(page),
+    ]);
+    return [...primeira.items, for (final p in demais) ...p.items];
+  }
+
+  /// Um produto só. Usa o catálogo se ele já foi carregado; senão busca
+  /// apenas este, sem baixar o catálogo inteiro. Null se a consulta falhar.
+  Future<Produto?> produto(String id) async {
+    try {
+      if (_catalogo != null) return (await catalogo())[id];
+      return await ProdutoRepository(client: client).buscarPorId(id);
+    } catch (_) {
+      return null;
     }
   }
 
@@ -139,24 +153,51 @@ class EstoqueRepository {
 
   void invalidarCatalogo() => _catalogo = null;
 
-  /// Trilha do estoque central ou, com [condominioId], do mercado.
-  Future<List<MovimentoEstoque>> movimentos({String? condominioId}) async =>
-      ((await client.get(
-                condominioId == null
-                    ? '/estoque-empresa/movimentacoes'
-                    : '/condominios/$condominioId/estoque/movimentacoes',
-              ))
-              as List)
-          .whereType<Map>()
-          .map((e) => MovimentoEstoque.fromJson(Map<String, dynamic>.from(e)))
-          .toList();
+  /// Uma página da trilha do estoque central ou, com [condominioId], do
+  /// mercado; da movimentação mais recente para a mais antiga. [tipos] e
+  /// [produtoId] filtram no servidor.
+  Future<AdminPage<MovimentoEstoque>> movimentosPagina({
+    String? condominioId,
+    int page = 0,
+    int size = 50,
+    String? produtoId,
+    List<String> tipos = const [],
+  }) async {
+    final data = await client.get(
+      condominioId == null
+          ? '/estoque-empresa/movimentacoes'
+          : '/condominios/$condominioId/estoque/movimentacoes',
+      query: {
+        'page': '$page',
+        'size': '$size',
+        'produtoId': produtoId,
+        if (tipos.isNotEmpty) 'tipo': tipos.join(','),
+      },
+    );
+    return AdminPage.fromJson(
+      Map<String, dynamic>.from(data as Map),
+      MovimentoEstoque.fromJson,
+    );
+  }
 
-  /// Saldo de cada produto no mercado do Condomínio.
-  Future<List<Map<String, dynamic>>> estoqueCondominio(String id) async =>
-      ((await client.get('/condominios/$id/estoque')) as List)
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
+  /// Uma página do saldo de cada produto no mercado do Condomínio, por nome;
+  /// [busca] procura por nome, SKU ou código de barras no servidor.
+  Future<AdminPage<Map<String, dynamic>>> estoqueCondominioPagina(
+    String id, {
+    int page = 0,
+    int size = 50,
+    String? busca,
+  }) async {
+    final data = await client.get(
+      '/condominios/$id/estoque',
+      query: {
+        'page': '$page',
+        'size': '$size',
+        if (busca != null && busca.trim().isNotEmpty) 'busca': busca.trim(),
+      },
+    );
+    return AdminPage.fromJson(Map<String, dynamic>.from(data as Map), (e) => e);
+  }
 
   Future<List<CondominioOption>> condominios() async =>
       ProdutoRepository(client: client).listarCondominios();

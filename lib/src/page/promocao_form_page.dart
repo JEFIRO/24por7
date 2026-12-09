@@ -1,3 +1,4 @@
+import 'package:app_24por7/core/formatters/error_message.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -81,7 +82,7 @@ class _PromocaoFormPageState extends State<PromocaoFormPage> {
         });
       }
     } catch (error) {
-      if (mounted) setState(() => _loadError = error.toString());
+      if (mounted) setState(() => _loadError = errorMessage(error));
     } finally {
       if (mounted) setState(() => _loadingProducts = false);
     }
@@ -167,7 +168,7 @@ class _PromocaoFormPageState extends State<PromocaoFormPage> {
       );
       if (mounted) Navigator.pop(context, true);
     } catch (error) {
-      if (mounted) _message(error.toString());
+      if (mounted) _message(errorMessage(error));
     } finally {
       if (mounted) setState(() => _saving = false);
     }

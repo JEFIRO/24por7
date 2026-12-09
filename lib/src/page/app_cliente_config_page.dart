@@ -1,3 +1,4 @@
+import 'package:app_24por7/core/formatters/error_message.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/widgets/app_feedback.dart';
@@ -147,7 +148,7 @@ class _AppClienteConfigPageState extends State<AppClienteConfigPage> {
   }
 
   static String _message(Object error) =>
-      error is ApiException ? error.friendlyMessage : error.toString();
+      error is ApiException ? error.friendlyMessage : errorMessage(error);
 
   @override
   Widget build(BuildContext context) {

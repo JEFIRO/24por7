@@ -1,3 +1,4 @@
+import 'package:app_24por7/core/formatters/error_message.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -178,7 +179,7 @@ class _ConfiguracoesPageState extends State<ConfiguracoesPage> {
   }
 
   static String _message(Object error) =>
-      error is ApiException ? error.friendlyMessage : error.toString();
+      error is ApiException ? error.friendlyMessage : errorMessage(error);
 
   Future<void> _uploadLogo({bool escuro = false}) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -186,7 +187,7 @@ class _ConfiguracoesPageState extends State<ConfiguracoesPage> {
     try {
       picked = await widget.pickImage();
     } catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(error.toString())));
+      messenger.showSnackBar(SnackBar(content: Text(errorMessage(error))));
       return;
     }
     if (picked == null) return;

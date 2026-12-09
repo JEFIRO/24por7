@@ -62,7 +62,7 @@ void main() {
     tester,
   ) async {
     await _pump(tester, const LoginPage());
-    await tester.enterText(find.byType(TextFormField).first, '12345678901');
+    await tester.enterText(find.byType(TextFormField).first, '52998224725');
     await tester.tap(find.byKey(const Key('login-esqueci-senha')));
     await tester.pumpAndSettle();
 
@@ -96,11 +96,11 @@ void main() {
 
     await tester.tap(find.byKey(const Key('recuperar-acao')));
     await tester.pump();
-    expect(find.text('Informe os 11 dígitos do CPF'), findsOneWidget);
+    expect(find.text('Informe o CPF'), findsOneWidget);
 
     await tester.enterText(
       find.byKey(const Key('recuperar-cpf')),
-      '12345678901',
+      '52998224725',
     );
     await tester.tap(find.byKey(const Key('recuperar-acao')));
     await tester.pumpAndSettle();
@@ -131,19 +131,19 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repo.chamadas, [
-      'solicitar 12345678901',
-      'validar 12345678901 123456',
-      'redefinir 12345678901 tok nova1234',
+      'solicitar 52998224725',
+      'validar 52998224725 123456',
+      'redefinir 52998224725 tok nova1234',
     ]);
     expect(find.byType(RecuperarSenhaPage), findsNothing);
-    expect(devolvido, '123.456.789-01');
+    expect(devolvido, '529.982.247-25');
   });
 
   testWidgets('código inválido mostra mensagem amigável', (tester) async {
     final repo = _FakeRepository()..codigoValido = false;
     await _pump(
       tester,
-      RecuperarSenhaPage(cpfInicial: '12345678901', repository: repo),
+      RecuperarSenhaPage(cpfInicial: '52998224725', repository: repo),
     );
     await tester.tap(find.byKey(const Key('recuperar-acao')));
     await tester.pumpAndSettle();

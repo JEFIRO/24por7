@@ -29,4 +29,16 @@ void main() {
     expect(value.vinculado, isTrue);
     expect(value.terminalInternoId, 'terminal-1');
   });
+
+  test('Point com externalPosId vazio é exibida pelo posId', () {
+    final point = MercadoPagoPoint.fromJson({
+      'id': 'PAX_Q92__Q92-1734013204',
+      'posId': '135502071',
+      'externalPosId': '',
+      'vinculado': false,
+    });
+
+    expect(point.externalPosId, isNull);
+    expect(point.label, 'Point 135502071');
+  });
 }

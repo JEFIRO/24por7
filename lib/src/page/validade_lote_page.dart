@@ -1,3 +1,4 @@
+import 'package:app_24por7/core/formatters/error_message.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_tokens.dart';
@@ -50,7 +51,7 @@ class _ValidadeLotePageState extends State<ValidadeLotePage> {
         setState(
           () => _error = error is ApiException
               ? error.friendlyMessage
-              : error.toString(),
+              : errorMessage(error),
         );
       }
     } finally {

@@ -1,0 +1,361 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-15T04:16:04.281690+00:00",
+  "title": "Design System: Painel 24/7",
+  "extensions": {
+    "colorMeta": {
+      "azul-seta": {
+        "role": "primary",
+        "displayName": "Azul Seta",
+        "tonalRamp": [
+          "#0C2840",
+          "#0E4471",
+          "#0C5FA6",
+          "#057BE0",
+          "#319CF7",
+          "#7EBCF1",
+          "#BFDBF3",
+          "#EBF3FA"
+        ]
+      },
+      "marinho-contorno": {
+        "role": "secondary",
+        "displayName": "Marinho Contorno",
+        "tonalRamp": [
+          "#101C3C",
+          "#162C69",
+          "#183B9A",
+          "#1747CF",
+          "#406DE8",
+          "#87A1E8",
+          "#C3CEEF",
+          "#ECEFF9"
+        ]
+      },
+      "laranja-seta": {
+        "role": "tertiary",
+        "displayName": "Laranja Seta",
+        "tonalRamp": [
+          "#40240C",
+          "#713B0E",
+          "#A6520C",
+          "#E06805",
+          "#F78A31",
+          "#F1B27E",
+          "#F3D6BF",
+          "#FAF2EB"
+        ]
+      },
+      "papel": {
+        "role": "neutral",
+        "displayName": "Papel",
+        "tonalRamp": [
+          "#171C24",
+          "#2C313A",
+          "#414855",
+          "#707885",
+          "#C2C9D6",
+          "#DDE4EE",
+          "#EBF0F8",
+          "#FFFFFF"
+        ]
+      },
+      "tinta": {
+        "role": "neutral",
+        "displayName": "Tinta",
+        "tonalRamp": [
+          "#171C24",
+          "#2C313A",
+          "#414855",
+          "#707885",
+          "#C2C9D6",
+          "#DDE4EE",
+          "#EBF0F8",
+          "#FFFFFF"
+        ]
+      },
+      "sucesso": {
+        "role": "status",
+        "displayName": "Sucesso",
+        "tonalRamp": [
+          "#153722",
+          "#205F38",
+          "#288B4D",
+          "#2CB962",
+          "#54D485",
+          "#93DCAF",
+          "#C8EAD5",
+          "#EDF7F1"
+        ]
+      },
+      "atencao": {
+        "role": "status",
+        "displayName": "Atenção",
+        "tonalRamp": [
+          "#3C2111",
+          "#693617",
+          "#994A1A",
+          "#CD5D18",
+          "#E68042",
+          "#E7AC88",
+          "#EED4C3",
+          "#F9F1EC"
+        ]
+      },
+      "erro": {
+        "role": "status",
+        "displayName": "Crítico",
+        "tonalRamp": [
+          "#3A1212",
+          "#651A1A",
+          "#941F1F",
+          "#C52020",
+          "#DF4949",
+          "#E38C8C",
+          "#EDC5C5",
+          "#F8EDED"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "marca": {
+        "displayName": "Marca",
+        "purpose": "Itálico 800 do \"24/7\"; só nas telas de entrada."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Título de página (AppPageHeader)."
+      },
+      "title-large": {
+        "displayName": "Title Large",
+        "purpose": "Título de seção e de diálogo."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Título de linha de lista."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Metadados, subtítulos de seção, células."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Badges, cabeçalho de tabela, navegação inferior."
+      }
+    },
+    "shadows": [
+      {
+        "name": "flutuante-alto",
+        "value": "Material elevation 6",
+        "purpose": "Diálogos."
+      },
+      {
+        "name": "flutuante",
+        "value": "Material elevation 4, shadowColor tinta a 25%",
+        "purpose": "Menus e popups."
+      },
+      {
+        "name": "acao-flutuante",
+        "value": "Material elevation 2 (3 ao pressionar)",
+        "purpose": "FAB."
+      }
+    ],
+    "motion": [
+      {
+        "name": "fast",
+        "value": "120ms",
+        "purpose": "Feedback imediato: hover, troca de ícone, cor de controle."
+      },
+      {
+        "name": "base",
+        "value": "200ms",
+        "purpose": "Fade de conteúdo, troca de estado, mensagem de erro."
+      },
+      {
+        "name": "slow",
+        "value": "350ms",
+        "purpose": "Entradas e troca de etapa."
+      },
+      {
+        "name": "stagger",
+        "value": "60ms",
+        "purpose": "Atraso entre itens de entrada escalonada (até 8)."
+      },
+      {
+        "name": "enter",
+        "value": "cubic-bezier(0.215, 0.61, 0.355, 1)",
+        "purpose": "easeOutCubic: o que entra ou muda de valor."
+      },
+      {
+        "name": "exit",
+        "value": "cubic-bezier(0.55, 0.055, 0.675, 0.19)",
+        "purpose": "easeInCubic: o que sai."
+      },
+      {
+        "name": "standard",
+        "value": "cubic-bezier(0.645, 0.045, 0.355, 1)",
+        "purpose": "easeInOutCubic: movimento que começa e termina na tela."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "mobile",
+        "value": "600px"
+      },
+      {
+        "name": "desktop",
+        "value": "1024px"
+      },
+      {
+        "name": "form-max",
+        "value": "760px"
+      },
+      {
+        "name": "content-max",
+        "value": "1440px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Botão principal",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "A única ação principal da tela ou do painel.",
+      "html": "<button class=\"ds-btn-primary\">Salvar</button>",
+      "css": ".ds-btn-primary{background:#0070D0;color:#fff;border:none;border-radius:12px;min-height:48px;padding:0 24px;font:500 14px/20px Roboto,sans-serif;letter-spacing:.1px;cursor:pointer;transition:background 120ms cubic-bezier(.215,.61,.355,1)}.ds-btn-primary:hover{background:#0063B8}.ds-btn-primary:focus-visible{outline:2px solid #0070D0;outline-offset:2px}.ds-btn-primary:active{background:#00539E}"
+    },
+    {
+      "name": "Botão contornado",
+      "kind": "button",
+      "refersTo": "button-outlined",
+      "description": "Ação secundária de cabeçalho.",
+      "html": "<button class=\"ds-btn-outlined\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"currentColor\"><path d=\"M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z\"/></svg>Novo Terminal</button>",
+      "css": ".ds-btn-outlined{display:inline-flex;align-items:center;gap:8px;background:#fff;color:#0070D0;border:1px solid #707885;border-radius:12px;min-height:48px;padding:0 24px;font:500 14px/20px Roboto,sans-serif;cursor:pointer;transition:background 120ms}.ds-btn-outlined:hover{background:#F1F5FC}.ds-btn-outlined:focus-visible{outline:2px solid #0070D0;outline-offset:2px}"
+    },
+    {
+      "name": "Botão de texto",
+      "kind": "button",
+      "refersTo": "button-text",
+      "description": "Cancelar, Atualizar e ações de linha.",
+      "html": "<button class=\"ds-btn-text\">Cancelar</button>",
+      "css": ".ds-btn-text{background:transparent;color:#0070D0;border:none;border-radius:12px;min-height:48px;padding:0 12px;font:500 14px/20px Roboto,sans-serif;cursor:pointer;transition:background 120ms}.ds-btn-text:hover{background:rgba(0,112,208,.08)}.ds-btn-text:focus-visible{outline:2px solid #0070D0;outline-offset:2px}"
+    },
+    {
+      "name": "Campo com linha",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Campo sem caixa: linha inferior que vira Azul Seta no foco; rótulo sempre acima.",
+      "html": "<label class=\"ds-field\"><span>CPF</span><input placeholder=\"000.000.000-00\" inputmode=\"numeric\"></label>",
+      "css": ".ds-field{display:flex;flex-direction:column;gap:4px;font-family:Roboto,sans-serif;max-width:320px}.ds-field span{font-size:12px;color:#414855}.ds-field input{border:none;border-bottom:1px solid #707885;padding:12px 0;font:400 16px/24px Roboto,sans-serif;color:#171C24;background:transparent;outline:none;font-variant-numeric:tabular-nums;transition:border-color 120ms}.ds-field:focus-within span{color:#0070D0}.ds-field input:focus{border-bottom:2px solid #0070D0;padding-bottom:11px}"
+    },
+    {
+      "name": "Badges de status",
+      "kind": "chip",
+      "refersTo": "status-badge-sucesso",
+      "description": "Status sempre com a palavra, em pílula de fundo suave.",
+      "html": "<div class=\"ds-badges\"><span class=\"ds-badge ds-ok\">Online</span><span class=\"ds-badge ds-warn\">Atenção</span><span class=\"ds-badge ds-crit\">Offline</span><span class=\"ds-badge ds-info\">Rascunho</span></div>",
+      "css": ".ds-badges{display:flex;gap:8px;flex-wrap:wrap}.ds-badge{border-radius:999px;padding:4px 12px;font:700 12px/16px Roboto,sans-serif;letter-spacing:.5px}.ds-ok{background:#DCFCE7;color:#166534}.ds-warn{background:#FEF3C7;color:#92400E}.ds-crit{background:#FFDAD6;color:#93000A}.ds-info{background:#E3F0FC;color:#00539E}"
+    },
+    {
+      "name": "Chip de filtro",
+      "kind": "chip",
+      "refersTo": "chip-selecionado",
+      "description": "Filtro: contorno em repouso, Azul Suave quando selecionado.",
+      "html": "<div class=\"ds-chips\"><button class=\"ds-chip ds-on\">✓ Pendentes</button><button class=\"ds-chip\">Todas</button></div>",
+      "css": ".ds-chips{display:flex;gap:8px}.ds-chip{background:#fff;color:#414855;border:1px solid #707885;border-radius:8px;min-height:32px;padding:0 12px;font:500 14px/20px Roboto,sans-serif;cursor:pointer}.ds-chip.ds-on{background:#E3F0FC;color:#00539E;border-color:transparent}.ds-chip:hover{background:#F1F5FC}.ds-chip:focus-visible{outline:2px solid #0070D0;outline-offset:2px}"
+    },
+    {
+      "name": "Linha de lista",
+      "kind": "custom",
+      "refersTo": "list-row",
+      "description": "Substitui o card por item: poço de ícone, título, metadado e status, com divisória.",
+      "html": "<div class=\"ds-row\"><div class=\"ds-well\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"currentColor\"><path d=\"M20 4H4v2h16V4zm1 10v-2l-1-5H4l-1 5v2h1v6h10v-6h4v6h2v-6h1zm-9 4H6v-4h6v4z\"/></svg></div><div class=\"ds-txt\"><strong>Residencial Um</strong><span>2 Terminais · Feira de Santana/BA</span></div><span class=\"ds-pill\">Online</span></div>",
+      "css": ".ds-row{display:flex;align-items:center;gap:12px;min-height:64px;padding:12px 0;border-bottom:1px solid #C2C9D6;font-family:Roboto,sans-serif;max-width:520px;transition:background 120ms}.ds-row:hover{background:#F1F5FC}.ds-well{width:40px;height:40px;border-radius:8px;background:#E4EAF3;color:#0070D0;display:grid;place-items:center;flex:none}.ds-txt{flex:1;display:flex;flex-direction:column;gap:2px}.ds-txt strong{font:600 16px/24px Roboto,sans-serif;color:#171C24}.ds-txt span{font:400 14px/20px Roboto,sans-serif;color:#414855}.ds-pill{border-radius:999px;padding:4px 12px;font:700 12px/16px Roboto,sans-serif;letter-spacing:.5px;background:#DCFCE7;color:#166534}"
+    },
+    {
+      "name": "Faixa de indicadores",
+      "kind": "custom",
+      "refersTo": "list-row",
+      "description": "KPIs numa faixa única entre divisórias, sem card por métrica.",
+      "html": "<div class=\"ds-kpis\"><div><span>Vendas hoje</span><b>38</b></div><div><span>Faturamento</span><b>R$ 612,40</b></div><div><span>Alertas</span><b class=\"ds-crit\">2</b></div></div>",
+      "css": ".ds-kpis{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid #C2C9D6;border-bottom:1px solid #C2C9D6;font-family:Roboto,sans-serif;max-width:560px}.ds-kpis div{padding:16px;display:flex;flex-direction:column;gap:4px}.ds-kpis div+div{border-left:1px solid #C2C9D6}.ds-kpis div:first-child{padding-left:0}.ds-kpis span{font:500 14px/20px Roboto,sans-serif;color:#414855}.ds-kpis b{font:700 28px/36px Roboto,sans-serif;color:#171C24;font-variant-numeric:tabular-nums;letter-spacing:-.5px}.ds-kpis .ds-crit{color:#93000A}"
+    },
+    {
+      "name": "Navegação lateral",
+      "kind": "nav",
+      "refersTo": "nav-item-selecionado",
+      "description": "Sidebar agrupada por domínio; item ativo em Azul Suave; contador em pílula.",
+      "html": "<nav class=\"ds-nav\"><small>OPERAÇÃO</small><a class=\"ds-on\">Início</a><a>Terminais<i>2</i></a><a>Estoque</a></nav>",
+      "css": ".ds-nav{width:240px;display:flex;flex-direction:column;gap:2px;font-family:Roboto,sans-serif}.ds-nav small{font:700 12px/16px Roboto,sans-serif;letter-spacing:.5px;color:#414855;padding:8px 12px}.ds-nav a{display:flex;align-items:center;height:40px;padding:0 12px;border-radius:12px;font:500 14px/20px Roboto,sans-serif;color:#171C24;cursor:pointer;transition:background 120ms}.ds-nav a:hover{background:#F1F5FC}.ds-nav a.ds-on{background:#E3F0FC;color:#00539E;font-weight:600}.ds-nav i{margin-left:auto;font-style:normal;background:#FFDAD6;color:#93000A;border-radius:999px;min-width:20px;height:20px;display:grid;place-items:center;font:700 11px Roboto,sans-serif;padding:0 6px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "A Prancheta do Gestor",
+    "overview": "O Painel 24/7 é a prancheta de quem cuida de vários mercados ao mesmo tempo: uma folha clara, organizada em linhas e divisórias, onde cada informação está no lugar e o que pede ação salta à vista. O papel é branco, a tinta é um cinza-azulado escuro e a marca aparece no detalhe: o azul das setas do logo marca a ação e a seleção, e o laranja só acende como destaque gráfico. Nas telas de entrada (boas-vindas, login, onboarding) a marca toma o espaço inteiro, com o marinho profundo e o \"24/7\" em itálico; dentro do painel, ela recua e deixa o trabalho na frente.\n\nO toque é amigável e leve. Cantos arredondados (12 px nos controles, 18 px nos cards, 28 px nos diálogos), status em pílulas de cor suave e frases em segunda pessoa tornam a ferramenta acolhedora para um gestor que não é técnico, sem perder a precisão: quantidades, preços e saldos aparecem com algarismos tabulares e nunca arredondados. A densidade é de ferramenta de trabalho: seções separadas por espaço, não por caixas; listas como linhas planas; indicadores numa faixa única.\n\nA estrutura é Material 3 no Android e na web, com a mesma cara nos dois. A navegação se adapta à largura (barra inferior, rail, sidebar) e a interface precisa funcionar em pé, no condomínio, com uma mão. O sistema rejeita o dashboard de cards (grade de cards com sombra, um card por métrica ou por item) e o laranja como texto ou como cor de ação.",
+    "keyCharacteristics": [
+      "Papel branco com camadas tonais frias; sombra só no que flutua.",
+      "Azul Seta para ação e seleção; Laranja Seta só como destaque gráfico.",
+      "Linhas planas com divisória no lugar de cards; faixa de indicadores com divisórias de 1 px.",
+      "Status sempre em palavra: pílula suave ou ponto colorido acompanhado do texto.",
+      "Controles de 48 dp, cantos amigáveis, campos só com linha inferior.",
+      "Marca plena nas telas de entrada; contida dentro do painel."
+    ],
+    "rules": [
+      {
+        "name": "The Seta Rule",
+        "body": "Azul Seta é a única cor de ação. O laranja é destaque, nunca botão principal, link ou texto pequeno sobre branco.",
+        "section": "colors"
+      },
+      {
+        "name": "The Uma Marca Rule",
+        "body": "A paleta é do Painel 24/7 e não muda por Empresa; o white-label troca só o nome e o logo da Empresa na barra superior.",
+        "section": "colors"
+      },
+      {
+        "name": "The Status Fala Rule",
+        "body": "Cor de status nunca aparece sozinha: o ponto vem com a palavra, a pílula traz o rótulo.",
+        "section": "colors"
+      },
+      {
+        "name": "The Algarismo Tabular Rule",
+        "body": "Quantidade, preço, saldo, chave, MAC e IP usam algarismos tabulares (`tabularFigures`), para colunas que não dançam e números que se comparam de relance.",
+        "section": "typography"
+      },
+      {
+        "name": "The Papéis Material Rule",
+        "body": "Todo texto sai de um papel do `TextTheme` (headline, title, body, label); nada de tamanho escolhido à mão por tela, para que a escala acompanhe a fonte do sistema.",
+        "section": "typography"
+      },
+      {
+        "name": "The Espaço Separa Rule",
+        "body": "Seções se separam por espaço (32 px) e título, não por caixas. Divisória de 1 px separa itens de uma mesma lista.",
+        "section": "layout"
+      },
+      {
+        "name": "The Plano em Repouso Rule",
+        "body": "Nada tem sombra parado na página. Sombra é sinal de que algo está por cima: diálogo, menu ou FAB.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** usar Azul Seta (`azul-seta`) para a ação principal e Azul Suave para seleção; uma ação principal por tela.",
+      "**Do** separar seções por 32 px de espaço e um `AppSectionTitle`, e itens de lista por divisória de 1 px em `divisoria`.",
+      "**Do** usar `AppListRow` para listas e `AppKpiStrip` para indicadores.",
+      "**Do** manter todo alvo de toque com pelo menos 48 dp e campos com máscara e validação no `Form`.",
+      "**Do** mostrar status com a palavra: `AppStatusBadge` ou `AppStatusDot`, nos tons do `appToneColors`.",
+      "**Do** usar algarismos tabulares em quantidade, preço, saldo e códigos.",
+      "**Do** reservar o itálico 800 do \"24/7\" e o `BrandBackdrop` às telas de entrada.",
+      "**Do** derivar o futuro tema escuro dos papéis de cor (`ColorScheme` e `AppThemeColors`), nunca de hex espalhado nas telas. Hoje só existe o tema claro; o escuro é pendência planejada e obrigatória para o Android."
+    ],
+    "donts": [
+      "**Don't** montar dashboard de cards: grade de cards com sombra, um card por métrica ou um card por item de lista.",
+      "**Don't** usar o Laranja Seta em texto pequeno sobre branco nem como cor de botão, link ou ação principal; para texto em laranja, use `on-laranja-suave` sobre `laranja-suave`.",
+      "**Don't** colocar sombra em elemento em repouso nem reativar o `surfaceTint` do Material 3.",
+      "**Don't** pintar o painel com as cores de uma Empresa; só nome e logo mudam.",
+      "**Don't** mostrar um ponto colorido sem a palavra do status.",
+      "**Don't** escolher tamanho de fonte à mão por tela; use os papéis do `TextTheme`.",
+      "**Don't** animar fora das durações e curvas de `AppMotion` nem ignorar o \"reduzir movimento\"."
+    ]
+  }
+}

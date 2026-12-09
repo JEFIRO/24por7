@@ -1,7 +1,10 @@
+import 'package:app_24por7/core/formatters/error_message.dart';
 import 'package:flutter/material.dart';
+import '../../core/widgets/app_form_dialog.dart';
 import '../../core/formatters/app_validators.dart';
 import '../../core/widgets/app_content.dart';
 import '../../core/widgets/async_state.dart';
+import 'produto_select_field.dart';
 import '../model/produto.dart';
 import '../model/estoque.dart';
 import '../model/estoque_repository.dart';
@@ -28,9 +31,9 @@ class _PlanogramaPageState extends State<PlanogramaPage> {
     final nome = TextEditingController();
     final descricao = TextEditingController();
     final formKey = GlobalKey<FormState>();
-    final ok = await showDialog<bool>(
+    final ok = await showAppForm<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => AppFormDialog(
         title: const Text('Novo planograma'),
         content: Form(
           key: formKey,
@@ -88,7 +91,7 @@ class _PlanogramaPageState extends State<PlanogramaPage> {
         if (mounted) {
           ScaffoldMessenger.of(
             context,
-          ).showSnackBar(SnackBar(content: Text(e.toString())));
+          ).showSnackBar(SnackBar(content: Text(errorMessage(e))));
         }
       }
     }
@@ -107,7 +110,7 @@ class _PlanogramaPageState extends State<PlanogramaPage> {
       builder: (context, s) {
         if (!s.hasData) {
           return s.hasError
-              ? AppErrorState(message: s.error.toString(), onRetry: load)
+              ? AppErrorState(message: errorMessage(s.error), onRetry: load)
               : const AppLoadingState(label: 'Carregando planogramas…');
         }
         final items = s.data!;
@@ -178,9 +181,9 @@ class _PlanogramaDetailPageState extends State<PlanogramaDetailPage> {
         prateleira = TextEditingController(),
         posicao = TextEditingController();
     final formKey = GlobalKey<FormState>();
-    final ok = await showDialog<bool>(
+    final ok = await showAppForm<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => AppFormDialog(
         title: const Text('Nova posição'),
         content: SingleChildScrollView(
           child: Form(
@@ -243,29 +246,19 @@ class _PlanogramaDetailPageState extends State<PlanogramaDetailPage> {
       _message('Cadastre um produto antes de montar o planograma.');
       return;
     }
-    String? id = products.first.id;
+    String? id;
     final formKey = GlobalKey<FormState>();
-    final ok = await showDialog<bool>(
+    final ok = await showAppForm<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
-        builder: (context, setDialog) => AlertDialog(
+        builder: (context, setDialog) => AppFormDialog(
           title: Text('Produto em ${posicao.localizacao}'),
           content: Form(
             key: formKey,
-            child: DropdownButtonFormField<String>(
+            child: ProdutoSelectField(
+              produtos: products,
               initialValue: id,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Produto'),
               validator: AppValidators.selecionado('Escolha o produto'),
-              items: products
-                  .where((p) => p.id != null)
-                  .map(
-                    (p) => DropdownMenuItem(
-                      value: p.id,
-                      child: Text(p.nome, overflow: TextOverflow.ellipsis),
-                    ),
-                  )
-                  .toList(),
               onChanged: (v) => setDialog(() => id = v),
             ),
           ),
@@ -303,7 +296,7 @@ class _PlanogramaDetailPageState extends State<PlanogramaDetailPage> {
     if (mounted) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(e.toString())));
+      ).showSnackBar(SnackBar(content: Text(errorMessage(e))));
     }
   }
 
@@ -349,6 +342,7 @@ class _PlanogramaDetailPageState extends State<PlanogramaDetailPage> {
                         'Facings: ${e.facings}${e.capacidade == null ? '' : ' • Capacidade: ${e.capacidade!.friendly}'}',
                       ),
                       trailing: IconButton(
+                        tooltip: 'Remover ${e.nome} desta posição',
                         icon: const Icon(Icons.remove_circle_outline),
                         onPressed: () async {
                           try {

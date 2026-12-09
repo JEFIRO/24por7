@@ -112,13 +112,67 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.text('Mercado Pago vinculado'),
+      find.text('Vincular o Mercado Pago'),
       300,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.tap(find.text('Mercado Pago vinculado'));
+    // Só os passos que faltam aparecem.
+    expect(find.text('Cadastrar a empresa'), findsNothing);
+    expect(
+      find.text('Faltam 2 passos para o mercado rodar sozinho'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Vincular o Mercado Pago'));
 
     expect(route, '/mercado-pago');
+  });
+
+  testWidgets('cada pendência aparece uma vez e leva à tela certa', (
+    tester,
+  ) async {
+    await _surface(tester, const Size(1366, 1200));
+    String? route;
+    await tester.pumpWidget(
+      _app(
+        DashboardPage(
+          repository: _FakeAdminRepository(Future.value(_dashboard())),
+          onNavigate: (value) => route = value,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('1 alerta crítico'), findsOneWidget);
+    expect(find.text('1 Terminal offline'), findsOneWidget);
+    expect(find.text('2 pagamentos aguardando ação'), findsOneWidget);
+    expect(find.text('Defina o estoque mínimo'), findsOneWidget);
+    expect(find.text('7'), findsOneWidget);
+    expect(find.text('de 8 online'), findsOneWidget);
+
+    await tester.tap(find.text('2 pagamentos aguardando ação'));
+    expect(route, '/pagamentos');
+  });
+
+  testWidgets('sem pendências e com tudo configurado mostra o dia limpo', (
+    tester,
+  ) async {
+    await _surface(tester, const Size(1366, 1200));
+    await tester.pumpWidget(
+      _app(
+        DashboardPage(
+          repository: _FakeAdminRepository(
+            Future.value(_dashboard(tudoCerto: true)),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('onboarding-checklist')), findsNothing);
+    expect(find.byKey(const Key('pending-empty')), findsOneWidget);
+    expect(find.text('Tudo em ordem'), findsOneWidget);
+    expect(find.text('Todos no ar'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
 
@@ -151,7 +205,7 @@ Future<void> _surface(WidgetTester tester, Size size) async {
   });
 }
 
-AdminDashboard _dashboard() => AdminDashboard(
+AdminDashboard _dashboard({bool tudoCerto = false}) => AdminDashboard(
   empresaNome: 'Mercado Teste',
   usuarioNome: 'Jefferson',
   geradoEm: DateTime.utc(2026, 9, 5, 12),
@@ -160,24 +214,28 @@ AdminDashboard _dashboard() => AdminDashboard(
     faturamento: DecimalValue.parse('4581.270000'),
     ticketMedio: DecimalValue.parse('32.036853'),
   ),
-  terminais: const AdminTerminalSummary(
+  terminais: AdminTerminalSummary(
     total: 8,
-    online: 7,
-    offline: 1,
-    comAlerta: 2,
+    online: tudoCerto ? 8 : 7,
+    offline: tudoCerto ? 0 : 1,
+    comAlerta: tudoCerto ? 0 : 2,
   ),
-  alertas: const AdminAlertSummary(ativos: 3, info: 0, warning: 2, critical: 1),
-  estoque: const AdminStockSummary(
-    regraConfigurada: false,
-    motivoIndisponibilidade: 'Defina estoque mínimo',
-  ),
-  pagamentos: const AdminPaymentAttention(precisamAtencao: 2),
-  onboarding: const AdminOnboardingStatus(
+  alertas: tudoCerto
+      ? const AdminAlertSummary(ativos: 0, info: 0, warning: 0, critical: 0)
+      : const AdminAlertSummary(ativos: 3, info: 0, warning: 2, critical: 1),
+  estoque: tudoCerto
+      ? const AdminStockSummary(regraConfigurada: true, produtosBaixoEstoque: 0)
+      : const AdminStockSummary(
+          regraConfigurada: false,
+          motivoIndisponibilidade: 'Defina estoque mínimo',
+        ),
+  pagamentos: AdminPaymentAttention(precisamAtencao: tudoCerto ? 0 : 2),
+  onboarding: AdminOnboardingStatus(
     empresaCadastrada: true,
     condominioCadastrado: true,
     terminalAtivado: true,
-    mercadoPagoVinculado: false,
-    pointVinculada: false,
+    mercadoPagoVinculado: tudoCerto,
+    pointVinculada: tudoCerto,
     produtosCadastrados: true,
     produtosAssociadosCondominio: true,
   ),

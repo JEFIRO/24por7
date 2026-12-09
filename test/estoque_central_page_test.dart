@@ -1,4 +1,5 @@
 import 'package:app_24por7/core/theme/app_theme.dart';
+import 'package:app_24por7/core/widgets/app_content.dart';
 import 'package:app_24por7/src/model/admin_history.dart';
 import 'package:app_24por7/src/model/api_client.dart';
 import 'package:app_24por7/src/model/estoque.dart';
@@ -60,7 +61,7 @@ void main() {
       for (var i = 0; i < 120; i++) _item(i),
     ]);
     await _pump(tester, repository);
-    expect(find.text('Mostrando 50 de 120 produtos'), findsOneWidget);
+    expect(repository.pagesRequested, [0]);
 
     await tester.scrollUntilVisible(
       find.text('Produto 119'),
@@ -72,6 +73,17 @@ void main() {
     expect(find.text('Produto 119'), findsOneWidget);
     expect(find.text('Mostrando 120 de 120 produtos'), findsOneWidget);
     expect(repository.pagesRequested, [0, 1, 2]);
+  });
+
+  testWidgets('no celular só constrói as linhas visíveis', (tester) async {
+    final repository = _FakeEstoqueRepository([
+      for (var i = 0; i < 50; i++) _item(i),
+    ]);
+    await _pump(tester, repository);
+    expect(find.text('Produto 000'), findsOneWidget);
+    // 50 produtos carregados, mas só os da tela (e a margem de cache)
+    // existem como widget.
+    expect(tester.widgetList(find.byType(AppListRow)).length, lessThan(25));
   });
 
   testWidgets('painel de movimentação não estoura com nome longo', (

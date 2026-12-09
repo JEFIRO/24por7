@@ -113,15 +113,21 @@ class _BrandLogoState extends State<BrandLogo>
     super.dispose();
   }
 
+  /// No tema escuro o logo usa a versão para fundo escuro sozinho, senão o
+  /// contorno marinho some na superfície.
+  bool get _onDark =>
+      widget.onDark || Theme.of(context).brightness == Brightness.dark;
+
   @override
   Widget build(BuildContext context) {
+    final onDark = _onDark;
     final mark = RepaintBoundary(
       child: CustomPaint(
         size: Size.square(widget.size),
         painter: _BrandLogoPainter(
           _turns,
           digits: widget.center == null,
-          onDark: widget.onDark,
+          onDark: onDark,
         ),
       ),
     );
@@ -146,9 +152,7 @@ class _BrandLogoState extends State<BrandLogo>
                 Text(
                   'Painel',
                   style: TextStyle(
-                    color: widget.onDark
-                        ? const Color(0xFFFFFFFF)
-                        : AppBrand.blue,
+                    color: onDark ? const Color(0xFFFFFFFF) : AppBrand.blue,
                     fontSize: widget.size * .2,
                     height: 1.1,
                     fontWeight: FontWeight.w800,

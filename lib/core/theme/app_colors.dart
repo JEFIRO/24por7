@@ -49,6 +49,48 @@ const lightScheme = ColorScheme(
   surfaceTint: Colors.transparent,
 );
 
+/// Tema escuro: o mesmo papel de cada cor, não o claro invertido. Neutros
+/// frios puxados para o marinho da marca; a profundidade vem de superfícies
+/// mais claras a cada camada (sem sombra em repouso, como no claro). O azul
+/// de ação sobe de tom para ler bem no escuro; o laranja continua o da marca,
+/// só como destaque gráfico.
+const darkScheme = ColorScheme(
+  brightness: Brightness.dark,
+  primary: Color(0xFF8DC4FF),
+  onPrimary: Color(0xFF00315C),
+  primaryContainer: Color(0xFF123F6E), // primary-soft no escuro
+  onPrimaryContainer: Color(0xFFD1E4FF),
+  secondary: Color(0xFFB4C5FF),
+  onSecondary: AppBrand.navy,
+  // Botão tonal: no claro é o marinho cheio; no escuro, marinho profundo com
+  // texto claro, para não virar um segundo botão principal.
+  secondaryContainer: Color(0xFF233A73),
+  onSecondaryContainer: Color(0xFFDCE1FF),
+  tertiary: AppBrand.orange,
+  onTertiary: Color(0xFF2B1200),
+  tertiaryContainer: Color(0xFF5C2800),
+  onTertiaryContainer: Color(0xFFFFDBC8),
+  error: Color(0xFFFFB4AB),
+  onError: Color(0xFF690005),
+  errorContainer: Color(0xFF7A1A14),
+  onErrorContainer: Color(0xFFFFDAD6),
+  surface: Color(0xFF12161D),
+  onSurface: Color(0xFFE3E8F0),
+  onSurfaceVariant: Color(0xFFB4BDCA),
+  surfaceContainerLowest: Color(0xFF0D1117),
+  surfaceContainerLow: Color(0xFF171C24),
+  surfaceContainer: Color(0xFF1B212A),
+  surfaceContainerHigh: Color(0xFF232A34),
+  surfaceContainerHighest: Color(0xFF2C3440),
+  outline: Color(0xFF8A93A0),
+  outlineVariant: Color(0xFF3A424E),
+  inverseSurface: Color(0xFFE3E8F0),
+  onInverseSurface: Color(0xFF2C313A),
+  inversePrimary: AppBrand.blue,
+  shadow: Color(0xFF000000),
+  surfaceTint: Colors.transparent,
+);
+
 /// Cores de marca, status e superfícies que o ColorScheme do Material não
 /// cobre.
 @immutable
@@ -90,7 +132,12 @@ class AppThemeColors extends ThemeExtension<AppThemeColors> {
         AppThemeColors.fallback(theme.colorScheme);
   }
 
-  factory AppThemeColors.fallback(ColorScheme scheme) => AppThemeColors(
+  factory AppThemeColors.fallback(ColorScheme scheme) =>
+      scheme.brightness == Brightness.dark
+      ? AppThemeColors.dark(scheme)
+      : AppThemeColors.light(scheme);
+
+  factory AppThemeColors.light(ColorScheme scheme) => AppThemeColors(
     brand: scheme.primary,
     onBrand: scheme.onPrimary,
     accent: AppBrand.orange,
@@ -101,6 +148,22 @@ class AppThemeColors extends ThemeExtension<AppThemeColors> {
     warning: AppColors.warning,
     warningSoft: AppColors.warningSoft,
     offline: AppColors.offline,
+    chartSecondary: AppBrand.orange,
+  );
+
+  /// Pares de status com fundo escuro e texto claro do mesmo tom. A área de
+  /// marca continua no azul do logo, igual nos dois temas.
+  factory AppThemeColors.dark(ColorScheme scheme) => AppThemeColors(
+    brand: AppBrand.blue,
+    onBrand: const Color(0xFFFFFFFF),
+    accent: AppBrand.orange,
+    primarySoft: scheme.primaryContainer,
+    onPrimarySoft: scheme.onPrimaryContainer,
+    success: const Color(0xFF86EFAC),
+    successSoft: const Color(0xFF123A22),
+    warning: const Color(0xFFFCD34D),
+    warningSoft: const Color(0xFF3F2C06),
+    offline: const Color(0xFFA3A3A3),
     chartSecondary: AppBrand.orange,
   );
 

@@ -1,3 +1,4 @@
+import 'package:app_24por7/src/model/api_client.dart';
 import 'package:app_24por7/core/theme/app_theme.dart';
 import 'package:app_24por7/src/page/login_page.dart';
 import 'package:flutter/material.dart';
@@ -82,12 +83,12 @@ void main() {
       LoginPage(
         login: (cpf, senha) async {
           tentativas.add((cpf, senha));
-          if (!aceitar) throw Exception('CPF ou senha inválidos');
+          if (!aceitar) throw const ApiException('CPF ou senha inválidos', 401);
         },
       ),
     );
 
-    await tester.enterText(find.byKey(const Key('login-cpf')), '12345678901');
+    await tester.enterText(find.byKey(const Key('login-cpf')), '52998224725');
     await tester.enterText(find.byKey(const Key('login-senha')), 'errada');
     await tester.tap(find.text('Entrar'));
     await tester.pumpAndSettle();
@@ -99,7 +100,7 @@ void main() {
     await tester.tap(find.text('Entrar'));
     await tester.pumpAndSettle();
 
-    expect(tentativas.last, ('12345678901', 'certa'));
+    expect(tentativas.last, ('52998224725', 'certa'));
     expect(_pediuParaSalvar(tester), isTrue);
     expect(find.text('Painel'), findsOneWidget);
   });

@@ -1,3 +1,4 @@
+import 'package:app_24por7/core/formatters/error_message.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -211,7 +212,7 @@ class _CadastraProdutoState extends State<CadastraProduto> {
       );
       if (mounted) setState(() => _promocoesAtivas = items);
     } catch (error) {
-      if (mounted) setState(() => _promocoesError = error.toString());
+      if (mounted) setState(() => _promocoesError = errorMessage(error));
     } finally {
       if (mounted) setState(() => _loadingPromocoes = false);
     }
@@ -248,7 +249,7 @@ class _CadastraProdutoState extends State<CadastraProduto> {
           ..addAll(_associacoes);
       });
     } catch (error) {
-      if (mounted) setState(() => _condominiosError = error.toString());
+      if (mounted) setState(() => _condominiosError = errorMessage(error));
     } finally {
       if (mounted) setState(() => _loadingCondominios = false);
     }
@@ -1072,6 +1073,7 @@ class _CadastraProdutoState extends State<CadastraProduto> {
           title: const Text('Não foi possível carregar os condomínios'),
           subtitle: Text(_condominiosError!),
           trailing: IconButton(
+            tooltip: 'Tentar de novo',
             onPressed: _loadCondominios,
             icon: const Icon(Icons.refresh),
           ),
@@ -1218,6 +1220,7 @@ class _CadastraProdutoState extends State<CadastraProduto> {
             leading: const Icon(Icons.cloud_off_outlined),
             title: const Text('Não foi possível carregar as promoções ativas'),
             trailing: IconButton(
+              tooltip: 'Tentar de novo',
               onPressed: _loadPromocoes,
               icon: const Icon(Icons.refresh),
             ),
@@ -1500,13 +1503,18 @@ class _ImagePreview extends StatelessWidget {
       Icons.image_outlined,
       color: Theme.of(context).colorScheme.onSurfaceVariant,
     );
+    // Miniatura de 72 px com corte (cover): decodifica com folga para fotos
+    // deitadas até 3:1, nunca a foto inteira da câmera (economiza memória em
+    // Android de entrada).
+    final decode = (72 * 3 * MediaQuery.devicePixelRatioOf(context)).round();
     Widget child = placeholder;
     if (bytes != null) {
-      child = Image.memory(bytes!, fit: BoxFit.cover);
+      child = Image.memory(bytes!, fit: BoxFit.cover, cacheWidth: decode);
     } else if (imageUrl != null && imageUrl!.isNotEmpty) {
       child = Image.network(
         imageUrl!,
         fit: BoxFit.cover,
+        cacheWidth: decode,
         errorBuilder: (_, _, _) => placeholder,
       );
     }

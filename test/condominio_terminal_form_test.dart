@@ -8,6 +8,8 @@ import 'package:app_24por7/src/page/terminal_form_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support_cep.dart';
+
 class _FakeRepository extends OperationalRepository {
   _FakeRepository() : super(client: ApiClient());
   Map<String, Object?>? condominio;
@@ -79,7 +81,10 @@ void main() {
     tester,
   ) async {
     final repository = _FakeRepository();
-    await _open(tester, CondominioFormPage(repository: repository));
+    await _open(
+      tester,
+      CondominioFormPage(repository: repository, cepService: FakeCepService()),
+    );
 
     expect(find.byType(AlertDialog), findsNothing);
     expect(find.text('Novo condomínio'), findsOneWidget);
@@ -94,7 +99,7 @@ void main() {
 
     await tester.enterText(_field('Nome do condomínio'), 'Residencial Sol');
     await tester.enterText(_field('CNPJ (opcional)'), '1122233300018');
-    await tester.enterText(_field('CEP'), '01310100');
+    await tester.enterText(_field('CEP'), '99999999');
     await tester.enterText(_field('Número'), '100');
     await tester.enterText(_field('Rua ou avenida'), 'Av. Paulista');
     await tester.enterText(_field('Bairro'), 'Bela Vista');
@@ -103,14 +108,27 @@ void main() {
     await tester.tap(find.text('Salvar'));
     await tester.pumpAndSettle();
 
-    // Máscaras aplicadas; CNPJ incompleto e UF inexistente barram.
-    expect(find.text('01310-100'), findsOneWidget);
+    // Máscaras aplicadas; CNPJ incompleto, CEP inexistente e UF inexistente
+    // barram.
+    expect(find.text('99999-999'), findsOneWidget);
     expect(find.text('O CNPJ tem 14 números'), findsOneWidget);
+    expect(find.text('CEP não encontrado'), findsOneWidget);
     expect(find.text('UF inválida'), findsOneWidget);
     expect(repository.condominio, isNull);
 
+    // CNPJ com dígito verificador errado também barra.
+    await tester.enterText(_field('CNPJ (opcional)'), '11222333000182');
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+    expect(find.text('CNPJ inválido. Confira os números'), findsOneWidget);
+
+    // CEP real: o endereço vem preenchido e cidade/UF ficam travadas.
     await tester.enterText(_field('CNPJ (opcional)'), '11222333000181');
-    await tester.enterText(_field('UF'), 'sp');
+    await tester.enterText(_field('CEP'), '01310100');
+    await tester.pumpAndSettle();
+    expect(find.text('Avenida Paulista'), findsOneWidget);
+    expect(find.text('SP'), findsWidgets);
+    expect(tester.widget<TextField>(_field('UF')).readOnly, isTrue);
     await tester.tap(find.text('Salvar'));
     await tester.pumpAndSettle();
 

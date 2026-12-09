@@ -107,6 +107,23 @@ void main() {
     expect(find.byKey(const ValueKey('chart-Disco')), findsOneWidget);
     expect(find.byKey(const ValueKey('chart-Latência')), findsOneWidget);
     expect(find.byKey(const ValueKey('chart-Sinal Wi-Fi')), findsOneWidget);
+    // O gráfico é lido como resumo, com decimal em vírgula.
+    final resumo = tester
+        .widget<Semantics>(
+          find
+              .ancestor(
+                of: find.byKey(const ValueKey('chart-Temperatura')),
+                matching: find.byType(Semantics),
+              )
+              .first,
+        )
+        .properties
+        .label;
+    expect(
+      resumo,
+      'Temperatura, 3 leituras de 60,0°C a 62,0°C, subindo. '
+      'Última: 62,0°C. Nenhuma acima do limite de 80,0°C.',
+    );
 
     await tester.pumpWidget(const MaterialApp(home: SizedBox()));
     await tester.binding.setSurfaceSize(null);

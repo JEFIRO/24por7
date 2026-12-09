@@ -11,10 +11,12 @@ import '../model/api_client.dart';
 import '../model/app_cliente_config.dart';
 import '../model/empresa_branding.dart';
 import 'app_cliente_config_page.dart';
+import 'link_entrada_page.dart';
 import 'configuracoes_page.dart';
 import 'condominio_terminal_page.dart';
 import 'admin_history_page.dart';
 import 'dashboard_page.dart';
+import 'equipe_page.dart';
 import 'estoque_hub_page.dart';
 import 'lista_produto.dart';
 import 'mercado_pago_page.dart';
@@ -87,6 +89,8 @@ class _HomePageState extends State<HomePage> {
     AppRoutes.mercadoPago => const MercadoPagoPage(),
     AppRoutes.appCliente when canManageAppCliente() =>
       const AppClienteConfigPage(),
+    AppRoutes.linkEntrada when canManageAppCliente() => const LinkEntradaPage(),
+    AppRoutes.equipe when canManageAppCliente() => const EquipePage(),
     AppRoutes.configuracoes => const ConfiguracoesPage(),
     AppRoutes.more => MorePage(onNavigate: _navigate),
     _ => DashboardPage(onNavigate: _navigate, repository: widget.repository),

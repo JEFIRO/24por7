@@ -8,6 +8,9 @@ import 'package:app_24por7/src/model/inventario.dart';
 import 'package:app_24por7/src/model/inventario_repository.dart';
 import 'package:app_24por7/src/model/produto.dart';
 import 'package:app_24por7/src/model/produto_repository.dart';
+import 'package:app_24por7/core/widgets/app_content.dart';
+import 'package:app_24por7/src/page/movimentacao_estoque_page.dart';
+import 'package:app_24por7/src/page/produto_select_field.dart';
 import 'package:app_24por7/src/page/estoque_central_page.dart';
 import 'package:app_24por7/src/page/estoque_condominio_page.dart';
 import 'package:app_24por7/src/page/estoque_hub_page.dart';
@@ -19,12 +22,17 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:timezone/data/latest.dart' as tz;
 
 class _FakeRepository extends EstoqueRepository {
-  _FakeRepository({this.estoqueCondo = const [], this.falhaAoMovimentar})
-    : super(client: ApiClient());
+  _FakeRepository({
+    this.estoqueCondo = const [],
+    this.falhaAoMovimentar,
+    this.historico,
+  }) : super(client: ApiClient());
   final List<Map<String, dynamic>> estoqueCondo;
   final String? falhaAoMovimentar;
   final movimentacoes = <String>[];
   final locaisDoHistorico = <String?>[];
+  final consultasDoHistorico = <({int page, List<String> tipos})>[];
+  final buscasDoMercado = <String?>[];
 
   final central = EstoqueCentral.fromJson({
     'id': 'stock-1',
@@ -47,6 +55,9 @@ class _FakeRepository extends EstoqueRepository {
       AdminPage(items: [central], page: 0, totalPages: 1, totalElements: 1);
 
   @override
+  Future<Produto?> produto(String id) async => (await catalogo())[id];
+
+  @override
   Future<List<Produto>> listarProdutos() async => [
     Produto.fromJson({
       'id': 'p1',
@@ -65,7 +76,7 @@ class _FakeRepository extends EstoqueRepository {
     DecimalValue quantidade,
     String motivo,
   ) async {
-    if (falhaAoMovimentar != null) throw Exception(falhaAoMovimentar);
+    if (falhaAoMovimentar != null) throw ApiException(falhaAoMovimentar!);
     movimentacoes.add('$operacao ${quantidade.friendly}');
     return central;
   }
@@ -77,8 +88,20 @@ class _FakeRepository extends EstoqueRepository {
   ];
 
   @override
-  Future<List<Map<String, dynamic>>> estoqueCondominio(String id) async =>
-      estoqueCondo;
+  Future<AdminPage<Map<String, dynamic>>> estoqueCondominioPagina(
+    String id, {
+    int page = 0,
+    int size = 50,
+    String? busca,
+  }) async {
+    buscasDoMercado.add(busca);
+    final termo = busca?.trim().toLowerCase() ?? '';
+    final todos = [
+      for (final e in estoqueCondo)
+        if ('${e['produto']}'.toLowerCase().contains(termo)) e,
+    ];
+    return _pagina(todos, page, size);
+  }
 
   @override
   Future<List<ProdutoCondominioDisponibilidade>> saldosNosCondominios(
@@ -102,10 +125,33 @@ class _FakeRepository extends EstoqueRepository {
       const [];
 
   @override
-  Future<List<MovimentoEstoque>> movimentos({String? condominioId}) async {
+  Future<AdminPage<MovimentoEstoque>> movimentosPagina({
+    String? condominioId,
+    int page = 0,
+    int size = 50,
+    String? produtoId,
+    List<String> tipos = const [],
+  }) async {
     locaisDoHistorico.add(condominioId);
-    return _movimentos;
+    consultasDoHistorico.add((page: page, tipos: tipos));
+    final todos = [
+      for (final m in historico ?? _movimentos)
+        if ((produtoId == null || m.produtoId == produtoId) &&
+            (tipos.isEmpty || tipos.contains(m.tipo)))
+          m,
+    ];
+    return _pagina(todos, page, size);
   }
+
+  static AdminPage<T> _pagina<T>(List<T> todos, int page, int size) =>
+      AdminPage(
+        items: todos.skip(page * size).take(size).toList(),
+        page: page,
+        totalPages: (todos.length / size).ceil(),
+        totalElements: todos.length,
+      );
+
+  final List<MovimentoEstoque>? historico;
 
   static final _movimentos = [
     for (final produtoId in ['p1', 'apagado'])
@@ -313,6 +359,31 @@ void main() {
       // Só entrada: sem o seletor de Saída e Ajuste.
       expect(find.text('Saída'), findsNothing);
       await tester.enterText(find.widgetWithText(TextField, 'Quantidade'), '6');
+
+      // O produto começa vazio: confirmar sem escolher não lança nada.
+      await tester.tap(find.text('Confirmar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Escolha o produto'), findsOneWidget);
+      expect(repository.movimentacoes, isEmpty);
+
+      // Escolhe pela busca, digitando parte do SKU.
+      await tester.tap(find.text('Toque para buscar'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Buscar produto'),
+        'sku1',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'Água 500ml'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(ProdutoSelectField),
+          matching: find.text('Água 500ml'),
+        ),
+        findsOneWidget,
+      );
+
       await tester.tap(find.text('Confirmar'));
       await tester.pumpAndSettle();
       expect(repository.movimentacoes, ['ENTRADA 6']);
@@ -417,5 +488,88 @@ void main() {
     await tester.enterText(find.byType(TextField), 'sku1');
     await tester.pump();
     expect(find.text('Água 500ml'), findsOneWidget);
+  });
+
+  testWidgets(
+    'histórico longo vem em páginas e só constrói as linhas visíveis',
+    (tester) async {
+      final repository = _FakeRepository(
+        historico: [
+          for (var i = 0; i < 300; i++)
+            MovimentoEstoque.fromJson({
+              'id': 'm$i',
+              'localTipo': 'ESTOQUE_EMPRESA',
+              'produtoId': 'p1',
+              'tipo': i.isEven ? 'ENTRADA' : 'SAIDA_TRANSFERENCIA',
+              'quantidade': '1.000',
+              'quantidadeAnterior': '0.000',
+              'quantidadePosterior': '1.000',
+              'createdAt': '2026-11-01T12:00:00Z',
+            }),
+        ],
+      );
+      await _pump(tester, MovimentacaoEstoquePage(repository: repository));
+      // Só a primeira página foi pedida, e nem todas as linhas dela montadas.
+      expect(repository.consultasDoHistorico.map((c) => c.page), [0]);
+      expect(find.byType(AppListRow), findsWidgets);
+      expect(tester.widgetList(find.byType(AppListRow)).length, lessThan(30));
+
+      // Chegar perto do fim já traz a página seguinte, sem tocar em nada.
+      for (
+        var i = 0;
+        i < 20 && repository.consultasDoHistorico.length < 2;
+        i++
+      ) {
+        await tester.drag(find.byType(Scrollable).first, const Offset(0, -500));
+        await tester.pumpAndSettle();
+      }
+      expect(repository.consultasDoHistorico.map((c) => c.page).take(2), [
+        0,
+        1,
+      ]);
+
+      // O filtro vai para o servidor e junta os dois lados da transferência.
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, 20000));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Transferências'));
+      await tester.pumpAndSettle();
+      expect(repository.consultasDoHistorico.last.page, 0);
+      expect(repository.consultasDoHistorico.last.tipos, [
+        'SAIDA_TRANSFERENCIA',
+        'ENTRADA_TRANSFERENCIA',
+      ]);
+      expect(find.text('Transferência enviada'), findsNothing);
+      expect(find.textContaining('Transferência enviada'), findsWidgets);
+    },
+  );
+
+  testWidgets('busca do mercado vai para o servidor depois da digitação', (
+    tester,
+  ) async {
+    final repository = _FakeRepository(
+      estoqueCondo: [
+        {'produtoId': 'p1', 'produto': 'Água 500ml', 'quantidade': '4.000'},
+        {'produtoId': 'p2', 'produto': 'Biscoito', 'quantidade': '2.000'},
+      ],
+    );
+    await _pump(
+      tester,
+      EstoqueCondominioPage(condominioId: 'c1', repository: repository),
+    );
+    expect(repository.buscasDoMercado, ['']);
+    expect(find.text('Mostrando 2 de 2 produtos'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'bisc');
+    await tester.pump(const Duration(milliseconds: 100));
+    // Enquanto a pessoa digita, nada é pedido.
+    expect(repository.buscasDoMercado, ['']);
+    await tester.pumpAndSettle(const Duration(milliseconds: 400));
+    expect(repository.buscasDoMercado.last, 'bisc');
+    expect(find.text('Água 500ml'), findsNothing);
+    expect(find.text('Biscoito'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'zzz');
+    await tester.pumpAndSettle(const Duration(milliseconds: 400));
+    expect(find.text('Nenhum produto encontrado'), findsOneWidget);
   });
 }
